@@ -41,6 +41,9 @@ func toUserJSON(u db.User) userJSON {
 var dummyHash, _ = secrets.HashPassword("krondns-dummy-password")
 
 func (s *Server) currentUser(r *http.Request) (db.User, bool) {
+	if u, ok := r.Context().Value(localUser{}).(db.User); ok {
+		return u, true // the CLI calling in-process (see local.go); a context never comes from the network
+	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return db.User{}, false

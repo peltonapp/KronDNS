@@ -12,5 +12,8 @@ Built so far: first-run wizard, multi-user accounts and invites, hosts and crede
 webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily backups with restore, themes,
 pagination and bulk actions.
 
+### Added
+- Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
+
 ### Changed
 - Lists page, sort and search on the server (hosts, credentials, users, invites, tokens, sessions, activity, backups): only the visible page is loaded, search takes words and `key:value` filters, and "Select all" works across pages.

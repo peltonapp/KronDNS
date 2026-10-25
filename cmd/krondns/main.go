@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -32,8 +33,18 @@ import (
 var version = "0.0.0-indev" // keep equal to version.Dev
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(healthcheck())
+	if len(os.Args) > 1 {
+		switch cmd := os.Args[1]; cmd {
+		case "healthcheck":
+			os.Exit(healthcheck())
+		case "version", "--version":
+			fmt.Println(version)
+			return
+		case "serve":
+			// the default
+		default:
+			os.Exit(runCLI(os.Args[1:]))
+		}
 	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
