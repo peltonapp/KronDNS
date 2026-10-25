@@ -8,7 +8,7 @@
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
-	interface Pkg { name: string; version: string; ecosystem: string; license: string; repo: string; text: string }
+	interface Pkg { id: number; name: string; version: string; ecosystem: string; license: string; repo: string; text: string }
 	interface Data {
 		generatedAt: string;
 		app: { name: string; url: string; repo: string; license: string };
@@ -29,7 +29,7 @@
 		if (open && !data) {
 			fetch('/licenses.json')
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
-				.then((d) => (data = d))
+				.then((d: Data) => (data = { ...d, packages: d.packages.map((p, i) => ({ ...p, id: i })) }))
 				.catch(() => (error = 'The license list is not available in this build.'));
 		}
 	});
@@ -59,7 +59,7 @@
 		</label>
 
 		<ul class="pk">
-			{#each pg.slice(shown) as p (p.ecosystem + p.name)}
+			{#each pg.slice(shown) as p (p.id)}
 				<li>
 					<details>
 						<summary>

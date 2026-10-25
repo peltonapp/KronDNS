@@ -5,7 +5,7 @@
 // two, and both halves shrink into the K's stem and arm. `krows(t)` gives the rectangles
 // at intro time `t` (milliseconds); the K is complete at INTRO_END. For the exit, `wide`
 // (0..2) first joins each stem to its arm (0..1) and then runs the arms out to the right
-// edge (1..2), and `fat` thickens the rows until they touch, making a solid block.
+// edge (1..2), which leaves the seven lines the build started from.
 
 export const ROWS = 7;
 export const LEFT = 14;
@@ -40,13 +40,11 @@ export const EXIT = {
 	fade: [0, 900],
 	derise: [500, 1150],
 	join: [1150, 1650], // each bar reaches across to its arm: a solid K
-	extend: [1650, 2100], // the arms run out to the right edge: a staircase becomes a rectangle
-	fat: [2100, 2450], // the rows thicken until they touch: a block
-	split: [2600, 2900], // and thin out again into seven lines
-	collapse: [2900, 3850],
-	overlay: [3600, 4300]
+	extend: [1650, 2100], // the arms run out to the right edge: seven lines
+	collapse: [2250, 3200], // the lines fold into the middle
+	overlay: [2950, 3650]
 } as const;
-export const EXIT_END = 4300;
+export const EXIT_END = 3650;
 
 export type Rect = { x: number; y: number; w: number; h: number; rx: number; o: number };
 
@@ -63,7 +61,7 @@ const delay = (i: number, step: number) => (ROWS - 1 - i) * step;
 const rowP = (t: number, i: number, [a, b]: readonly [number, number], step: number) =>
 	clamp((t - a - delay(i, step)) / (b - a));
 
-export function krows(t: number, wide = 0, fat = 0): Rect[] {
+export function krows(t: number, wide = 0): Rect[] {
 	const rects: Rect[] = [];
 	for (let i = 0; i < ROWS; i++) {
 		const cy = 14 + i * STEP;
@@ -91,8 +89,7 @@ export function krows(t: number, wide = 0, fat = 0): Rect[] {
 			ax = armStart + (ARM_X[i] - armStart) * sp;
 			aw = sw;
 		}
-		h += (STEP + 0.4 - BAR) * fat;
-		const rx = h / 2 - (h / 2 - 2) * fat;
+		const rx = h / 2;
 		const y = cy - h / 2 + lift;
 		if (wide > 0 && !one) {
 			// The pieces overlap by two radii, so where they meet there is no notch.

@@ -16,6 +16,7 @@ import (
 	"github.com/TRC-Loop/krondns/internal/backup"
 	"github.com/TRC-Loop/krondns/internal/config"
 	"github.com/TRC-Loop/krondns/internal/engine"
+	"github.com/TRC-Loop/krondns/internal/notify"
 	"github.com/TRC-Loop/krondns/internal/provider"
 	"github.com/TRC-Loop/krondns/internal/scheduler"
 	"github.com/TRC-Loop/krondns/internal/secrets"
@@ -111,6 +112,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	alerts := notify.New(st.Q, server.InstanceName(st.Q), notify.EmailChannel{Mail: server.NewMailer(st.Q, box)})
+	eng.OnEvent = alerts.Publish
 	checker := updates.New(cfg.ReleasesAPI, version)
 	srv := &http.Server{
 		Addr: cfg.Addr,
@@ -125,6 +128,7 @@ func run() error {
 	defer stop()
 	go eng.Run(ctx)
 	go scheduler.RunDetect(ctx, st.Q, eng, cfg.DetectInterval)
+	go alerts.Run(ctx)
 	go backups.RunDaily(ctx, server.BackupSchedule(st.Q))
 	if !vers.IsDev(version) {
 		// A development build has nothing to update to, so it never asks.

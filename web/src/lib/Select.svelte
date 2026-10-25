@@ -143,8 +143,8 @@
 		<ul
 			id="{uid}-list"
 			role="listbox"
-			class="list"
-			style="left:{pos.left}px; width:{pos.width}px; {pos.up ? `bottom:${window.innerHeight - pos.top + 6}px` : `top:${pos.top + 6}px`}"
+			class="options"
+			style="left:{pos.left}px; min-width:{pos.width}px; {pos.up ? `bottom:${window.innerHeight - pos.top + 6}px` : `top:${pos.top + 6}px`}"
 		>
 			{#each options as o, i}
 				<li
@@ -215,21 +215,31 @@
 	.trigger[aria-expanded='true'] :global(.chev) {
 		transform: rotate(180deg);
 	}
-	.list {
+	.options {
 		position: fixed;
+		width: max-content;
+		max-width: min(24rem, calc(100vw - 2rem));
 		z-index: 1000;
 		margin: 0;
 		padding: 0.3rem;
 		list-style: none;
 		max-height: 16rem;
 		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--lip) transparent;
+		scrollbar-gutter: stable;
 		background: var(--card);
 		border: 1px solid var(--border);
 		border-radius: 0.8rem;
 		box-shadow: 0 4px 0 var(--lip);
 		animation: drop 120ms ease-out;
 	}
-	.list li {
+	.options li > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.options li {
+		white-space: nowrap;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -238,17 +248,17 @@
 		border-radius: 0.5rem;
 		cursor: pointer;
 	}
-	.list li.active {
+	.options li.active {
 		background: var(--secondary);
 	}
-	.list li[aria-selected='true'] {
+	.options li[aria-selected='true'] {
 		font-weight: 700;
 	}
-	.list li.off {
+	.options li.off {
 		color: var(--muted);
 		cursor: not-allowed;
 	}
-	.list li.action {
+	.options li.action {
 		margin-top: 0.3rem;
 		border-top: 1px solid var(--border);
 		border-radius: 0 0 0.5rem 0.5rem;
@@ -262,7 +272,7 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.list {
+		.options {
 			animation: none;
 		}
 		.trigger :global(.chev) {

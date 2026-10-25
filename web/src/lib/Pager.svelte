@@ -95,9 +95,9 @@
 		background: var(--secondary);
 	}
 	.step:active:not(:disabled),
-	.num:active {
-		transform: translateY(2px);
-		box-shadow: none;
+	.num:active:not(.on) {
+		transform: translateY(1px);
+		box-shadow: 0 1px 0 var(--lip);
 	}
 	.step:disabled {
 		opacity: 0.45;

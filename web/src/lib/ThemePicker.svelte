@@ -70,14 +70,17 @@
 		justify-items: center;
 		gap: 0.2rem;
 		padding: 0.85rem 0.5rem;
-		border: 1px solid var(--border);
+		border: 0;
 		border-radius: 0.8rem;
 		background: var(--card);
 		color: var(--text);
 		font: inherit;
 		cursor: pointer;
-		box-shadow: 0 3px 0 var(--lip);
-		transition: transform 80ms ease, box-shadow 80ms ease;
+		/* Like a button: a lip under the face that shrinks while pressed. */
+		box-shadow:
+			inset 0 1px 0 hsl(0 0% 100% / 0.25),
+			0 3px 0 var(--lip);
+		transition: transform 80ms ease, box-shadow 80ms ease, filter 120ms ease;
 	}
 	.opt small {
 		color: var(--muted);
@@ -85,23 +88,32 @@
 		text-align: center;
 	}
 	.opt:hover:not(.on) {
-		background: var(--secondary);
+		filter: brightness(1.06);
 	}
 	.opt:active {
-		transform: translateY(3px);
-		box-shadow: none;
+		transform: translateY(2px);
+		box-shadow:
+			inset 0 1px 0 hsl(0 0% 100% / 0.15),
+			0 1px 0 var(--lip);
 	}
 	.opt.on {
-		border-color: var(--primary);
-		box-shadow: 0 3px 0 var(--primary-lip), inset 0 0 0 1px var(--primary);
-		color: var(--primary);
+		background: var(--primary);
+		color: white;
+		box-shadow:
+			inset 0 1px 0 hsl(0 0% 100% / 0.25),
+			0 3px 0 var(--primary-lip);
+	}
+	.opt.on:active {
+		box-shadow:
+			inset 0 1px 0 hsl(0 0% 100% / 0.15),
+			0 1px 0 var(--primary-lip);
 	}
 	.opt.on small {
-		color: var(--muted);
+		color: hsl(0 0% 100% / 0.85);
 	}
 	.opt:focus-visible {
-		outline: 2px solid var(--primary);
-		outline-offset: 2px;
+		outline: 3px solid var(--primary);
+		outline-offset: 3px;
 	}
 	@media (max-width: 420px) {
 		.picker {

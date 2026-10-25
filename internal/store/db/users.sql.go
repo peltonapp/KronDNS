@@ -21,6 +21,25 @@ func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countIPChanges = `-- name: CountIPChanges :one
+SELECT COUNT(*) FROM events
+WHERE user_id = ? AND kind = 'ip.changed' AND created_at >= ? AND json_extract(payload, '$.host') = ?
+  AND COALESCE(json_extract(payload, '$.old'), '') <> ''
+`
+
+type CountIPChangesParams struct {
+	UserID    sql.NullInt64
+	CreatedAt string
+	Payload   string
+}
+
+func (q *Queries) CountIPChanges(ctx context.Context, arg CountIPChangesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countIPChanges, arg.UserID, arg.CreatedAt, arg.Payload)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users
 `
@@ -151,6 +170,26 @@ func (q *Queries) GetInviteByHash(ctx context.Context, arg GetInviteByHashParams
 		&i.UsedAt,
 		&i.CreatedAt,
 		&i.Role,
+	)
+	return i, err
+}
+
+const getNotificationPrefs = `-- name: GetNotificationPrefs :one
+SELECT user_id, on_failed, on_ip_change, on_flap, flap_count, flap_hours, email, updated_at FROM notification_prefs WHERE user_id = ?
+`
+
+func (q *Queries) GetNotificationPrefs(ctx context.Context, userID int64) (NotificationPref, error) {
+	row := q.db.QueryRowContext(ctx, getNotificationPrefs, userID)
+	var i NotificationPref
+	err := row.Scan(
+		&i.UserID,
+		&i.OnFailed,
+		&i.OnIpChange,
+		&i.OnFlap,
+		&i.FlapCount,
+		&i.FlapHours,
+		&i.Email,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -377,5 +416,37 @@ type UpdateUserRoleParams struct {
 
 func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) error {
 	_, err := q.db.ExecContext(ctx, updateUserRole, arg.Role, arg.ID)
+	return err
+}
+
+const upsertNotificationPrefs = `-- name: UpsertNotificationPrefs :exec
+INSERT INTO notification_prefs (user_id, on_failed, on_ip_change, on_flap, flap_count, flap_hours, email, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+ON CONFLICT(user_id) DO UPDATE SET
+    on_failed = excluded.on_failed, on_ip_change = excluded.on_ip_change, on_flap = excluded.on_flap,
+    flap_count = excluded.flap_count, flap_hours = excluded.flap_hours, email = excluded.email,
+    updated_at = excluded.updated_at
+`
+
+type UpsertNotificationPrefsParams struct {
+	UserID     int64
+	OnFailed   int64
+	OnIpChange int64
+	OnFlap     int64
+	FlapCount  int64
+	FlapHours  int64
+	Email      int64
+}
+
+func (q *Queries) UpsertNotificationPrefs(ctx context.Context, arg UpsertNotificationPrefsParams) error {
+	_, err := q.db.ExecContext(ctx, upsertNotificationPrefs,
+		arg.UserID,
+		arg.OnFailed,
+		arg.OnIpChange,
+		arg.OnFlap,
+		arg.FlapCount,
+		arg.FlapHours,
+		arg.Email,
+	)
 	return err
 }

@@ -8,7 +8,8 @@
 	import { confirmDialog } from '#lib/dialog.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import Button from '#lib/Button.svelte';
-	import Pager from '#lib/Pager.svelte';
+	import EmptyState from '#lib/EmptyState.svelte';
+	import ListShell from '#lib/ListShell.svelte';
 	import Select from '#lib/Select.svelte';
 	import Status from '#lib/Status.svelte';
 	import Toggle from '#lib/Toggle.svelte';
@@ -202,32 +203,34 @@
 	</div>
 </section>
 
-<section>
-	<div class="about">
-		<h2>Backups</h2>
-		<p>Download one to keep it elsewhere, or restore one to bring KronDNS back to that moment.</p>
-	</div>
-	<div class="controls wide">
+<section class="full">
+	<div class="listhead">
+		<div class="blurb">
+			<h2>Backups</h2>
+			<p>Download one to keep it elsewhere, or restore one to bring KronDNS back to that moment.</p>
+		</div>
 		<div class="row">
 			<Button type="button" onclick={backUpNow} disabled={busy}><IconDatabase size={18} /> Back up now</Button>
 			<Button type="button" variant="secondary" onclick={() => fileInput.click()} disabled={busy}><IconUpload size={18} /> Upload a backup</Button>
 			<input bind:this={fileInput} type="file" accept=".gz,application/gzip" hidden onchange={upload} />
 		</div>
-
+	</div>
+	<div class="listbody">
 		{#if st && st.items.length === 0}
-			<p class="empty">No backups yet.</p>
+			<EmptyState icon={IconDatabase} title="No backups yet" text="Back up now, or turn on daily backups above." action="Back up now" onclick={backUpNow} />
 		{:else if st}
 			<SelectHeader {sel} page={pageNames} all={order} noun="backups" />
-			<ul class="list">
+			<ListShell {pg} total={st.items.length} cols="1.2rem minmax(0, 1fr) 8.5rem 4.5rem 6.8rem" heads={['', 'Created', 'Type', 'Size', '']} noun="backups" rowRem={4.1}>
 				{#each pg.slice(st.items) as b (b.name)}
 					<li class:on={sel.has(b.name)}>
 						<Check label="Select the backup from {when(b.createdAt)}" checked={sel.has(b.name)} onclick={(e) => sel.click(b.name, order, e.shiftKey)} />
 						<div class="info">
 							<strong>{when(b.createdAt)}</strong>
-							<small>{size(b.size)}{b.version ? ` · KronDNS ${b.version}` : ''}</small>
+							<small>{b.version ? `KronDNS ${b.version}` : 'uploaded file'}</small>
 							{#if b.problem}<small class="bad">{b.problem}</small>{:else if b.keyMatch === false}<small class="bad">Made with a different secret key</small>{/if}
 						</div>
-						<Badge tone={(KINDS[b.kind] ?? KINDS.manual).tone}>{(KINDS[b.kind] ?? { label: b.kind }).label}</Badge>
+						<span><Badge tone={(KINDS[b.kind] ?? KINDS.manual).tone}>{(KINDS[b.kind] ?? { label: b.kind }).label}</Badge></span>
+						<span class="size">{size(b.size)}</span>
 						<div class="acts">
 							<a class="icon" href="/api/backups/{b.name}/download" download aria-label="Download backup from {when(b.createdAt)}" title="Download"><IconDownload size={18} /></a>
 							<button class="icon" type="button" aria-label="Restore backup from {when(b.createdAt)}" title="Restore" disabled={busy || !!b.problem} onclick={() => restore(b)}><IconRestore size={18} /></button>
@@ -235,8 +238,7 @@
 						</div>
 					</li>
 				{/each}
-			</ul>
-			<Pager {pg} total={st.items.length} noun="backups" />
+			</ListShell>
 			<BulkBar count={sel.count} noun={sel.count === 1 ? 'backup selected' : 'backups selected'} onclear={() => sel.clear()}>
 				<Button type="button" variant="danger" onclick={removeSelected} disabled={busy}><IconTrash size={18} /> Delete</Button>
 			</BulkBar>
@@ -245,9 +247,45 @@
 </section>
 
 <style>
-	.list li.on {
-		border-color: var(--primary);
-		box-shadow: 0 0 0 1px var(--primary);
+	section.full {
+		display: block;
+	}
+	.listhead {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem 2rem;
+		flex-wrap: wrap;
+		margin-bottom: 1.25rem;
+	}
+	.blurb h2 {
+		margin: 0 0 0.35rem;
+		font-size: 1.05rem;
+	}
+	.blurb p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.listbody {
+		display: grid;
+		gap: 0.75rem;
+	}
+	.info strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.size {
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.info {
+		display: grid;
+		min-width: 0;
+	}
+	.info small {
+		color: var(--muted);
 	}
 	.keep {
 		display: flex;
@@ -259,10 +297,6 @@
 		flex-basis: 100%;
 		color: var(--muted);
 	}
-	.empty {
-		margin: 0;
-		color: var(--muted);
-	}
 	.info small {
 		overflow-wrap: anywhere;
 	}
@@ -272,6 +306,7 @@
 	}
 	.acts {
 		display: flex;
+		justify-content: flex-end;
 		gap: 0.15rem;
 	}
 	.icon {

@@ -99,6 +99,17 @@ type Job struct {
 	FinishedAt  sql.NullString
 }
 
+type NotificationPref struct {
+	UserID     int64
+	OnFailed   int64
+	OnIpChange int64
+	OnFlap     int64
+	FlapCount  int64
+	FlapHours  int64
+	Email      int64
+	UpdatedAt  string
+}
+
 type Provider struct {
 	ID             int64
 	UserID         int64

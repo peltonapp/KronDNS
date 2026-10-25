@@ -267,14 +267,9 @@ export function scheduleOutro(ctx: BaseAudioContext, dest: AudioNode, t0: number
 	bass(ctx, dest, x(EXIT.join[0]), 1.4, BASS.B1, 0.22, 400);
 	// The arms run out to the edge: a sweep that opens up.
 	sweep(ctx, dest, x(EXIT.extend[0]), ms(EXIT.extend[1] - EXIT.extend[0]), 300, 2600, 0.05, 3);
-	// The rows thicken into a block, which lands.
-	glide(ctx, dest, x(EXIT.fat[0]), ms(EXIT.fat[1] - EXIT.fat[0]), S[0], S[3], 0.1);
-	thump(ctx, dest, x(EXIT.fat[1]), BASS.E2, 0.26);
-	[S[3], S[5], S[8]].forEach((f) => note(ctx, dest, x(EXIT.fat[1]), f, 0.1, 1.6));
-	// The block splits into lines.
-	tick(ctx, dest, x(EXIT.split[0]), 0.07);
-	note(ctx, dest, x(EXIT.split[0]), S[10], 0.07, 0.8);
-	note(ctx, dest, x(EXIT.split[1]), S[7], 0.07, 0.8);
+	// The seven lines are complete: a soft landing.
+	thump(ctx, dest, x(EXIT.extend[1]), BASS.E2, 0.22);
+	[S[3], S[5], S[8]].forEach((f) => note(ctx, dest, x(EXIT.extend[1]), f, 0.1, 1.6));
 	// The lines fold into the middle, top row first: a falling run on each row's own moment.
 	for (let i = 0; i < ROWS; i++) {
 		const settled = PH.draw[1] + (ROWS - 1 - i) * STAGGER.draw;

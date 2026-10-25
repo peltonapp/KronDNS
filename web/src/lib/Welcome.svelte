@@ -4,7 +4,7 @@
 	// the welcome text and finally the button fade in; a glassy melody plays along.
 	//
 	// "Continue" runs it backwards: everything fades out, the K sinks back to the middle
-	// and becomes a solid block, the block splits into lines, the lines fold into a dot
+	// and runs out into the seven lines the build started from, the lines fold into a dot
 	// and the screen fades into the dashboard underneath.
 	import { onMount } from 'svelte';
 	import IconVolume from '@tabler/icons-svelte/icons/volume';
@@ -55,11 +55,7 @@
 
 	const rects = $derived.by(() => {
 		if (x === null) return krows(Math.min(t, INTRO_END));
-		if (x < X.collapse[0]) {
-			const wide = inOut(xr(X.join)) + inOut(xr(X.extend));
-			const fat = inOut(xr(X.fat)) * (1 - inOut(xr(X.split)));
-			return krows(INTRO_END, wide, fat);
-		}
+		if (x < X.collapse[0]) return krows(INTRO_END, inOut(xr(X.join)) + inOut(xr(X.extend)));
 		return krows(LINES_AT * (1 - inOut(xr(X.collapse))));
 	});
 

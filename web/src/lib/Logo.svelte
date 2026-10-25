@@ -4,7 +4,7 @@
 	// build itself: once on load (`intro`), on hover or via `play()`, or forever as a
 	// loader (`animated`).
 	import { onMount } from 'svelte';
-	import { INTRO_END, krows } from './kgeom';
+	import { INTRO_END, LINES_AT, inOut, krows } from './kgeom';
 
 	let {
 		size = 48,
@@ -27,18 +27,38 @@
 		running = false;
 	}
 
-	/** Build the K once, `rate` times faster than the welcome. */
-	export function play(rate = 2) {
-		if (running || reduced()) return;
+	function run(duration: number, at: (elapsed: number) => number) {
 		running = true;
 		const t0 = performance.now();
 		const tick = () => {
-			t = Math.min(INTRO_END, (performance.now() - t0) * rate);
-			if (t < INTRO_END) raf = requestAnimationFrame(tick);
+			const e = performance.now() - t0;
+			t = at(Math.min(e, duration));
+			if (e < duration) raf = requestAnimationFrame(tick);
 			else running = false;
 		};
-		t = 0;
 		raf = requestAnimationFrame(tick);
+	}
+
+	/** Build the K from nothing, `rate` times faster than the welcome (first load). */
+	function build(rate: number) {
+		t = 0;
+		run(INTRO_END / rate, (e) => e * rate);
+	}
+
+	/**
+	 * Hover: the K comes apart into its seven lines and builds itself again. It starts from
+	 * the K as it stands, so nothing jumps, and never goes back to the empty first frame.
+	 */
+	export function play() {
+		if (running || reduced()) return;
+		const out = 420;
+		const hold = 60;
+		const back = 950;
+		run(out + hold + back, (e) => {
+			if (e < out) return INTRO_END - (INTRO_END - LINES_AT) * inOut(e / out);
+			if (e < out + hold) return LINES_AT;
+			return LINES_AT + ((INTRO_END - LINES_AT) * (e - out - hold)) / back;
+		});
 	}
 
 	// Loader: build, hold, take it apart again, repeat.
@@ -59,7 +79,7 @@
 		if (reduced()) {
 			t = INTRO_END;
 		} else if (animated) loop(1.6);
-		else if (intro) play(1.1);
+		else if (intro) build(1.1);
 		return stop;
 	});
 </script>

@@ -36,6 +36,11 @@ type Engine struct {
 	now         func() time.Time
 	newProvider func(kind string, creds json.RawMessage) (provider.Updater, error)
 
+	// OnEvent, when set, is told about every event as it is recorded (for alerts). It is
+	// called while a database transaction may still be open, so it must not block or
+	// touch the database; hand the event to another goroutine.
+	OnEvent func(userID int64, kind string, payload map[string]any)
+
 	mu       sync.Mutex
 	limiters map[int64]*rate.Limiter
 	cache    map[int64]cachedProvider
@@ -81,6 +86,12 @@ func (e *Engine) event(ctx context.Context, q *db.Queries, userID int64, kind st
 		UserID: sql.NullInt64{Int64: userID, Valid: true}, Kind: kind, Payload: string(b),
 	}); err != nil {
 		slog.Error("insert event", "kind", kind, "err", err)
+		return
+	}
+	if e.OnEvent != nil {
+		if m, ok := payload.(map[string]any); ok {
+			e.OnEvent(userID, kind, m)
+		}
 	}
 }
 
@@ -134,7 +145,7 @@ func (e *Engine) ReportIP(ctx context.Context, hostID int64, ip netip.Addr, sour
 			return false, err
 		}
 	}
-	e.event(ctx, q, host.UserID, "ip.changed", map[string]any{"host": host.Name, "ip": ip.String(), "source": source})
+	e.event(ctx, q, host.UserID, "ip.changed", map[string]any{"host": host.Name, "ip": ip.String(), "old": current, "family": family, "source": source})
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
