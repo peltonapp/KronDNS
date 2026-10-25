@@ -11,35 +11,78 @@
 	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
+	// Set once the password was right and the account asks for a code as well.
+	let ticket = $state('');
+	let code = $state('');
+
+	async function done() {
+		await invalidateAll();
+		await goto('/');
+	}
 
 	async function submit(e: Event) {
 		e.preventDefault();
 		busy = true;
 		error = '';
 		try {
-			await api('/api/auth/login', { body: { login, password } });
-			await invalidateAll();
-			await goto('/');
+			const r = await api<{ twoFactor?: boolean; ticket?: string }>('/api/auth/login', { body: { login, password } });
+			if (r.twoFactor && r.ticket) ticket = r.ticket;
+			else await done();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Could not reach the server';
 		} finally {
 			busy = false;
 		}
 	}
+
+	async function second(e: Event) {
+		e.preventDefault();
+		busy = true;
+		error = '';
+		try {
+			await api('/api/auth/login/2fa', { body: { ticket, code } });
+			await done();
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Could not reach the server';
+			if (err instanceof ApiError && err.status === 401 && /expired/.test(err.message)) back();
+		} finally {
+			busy = false;
+		}
+	}
+
+	function back() {
+		ticket = '';
+		code = '';
+		password = '';
+	}
 </script>
 
 <main>
 	<Card>
-		<form onsubmit={submit}>
-			<div class="head"><Logo size={48} /><h1>Sign in</h1></div>
-			<Field label="Username or email">
-				<input class="input" bind:value={login} autocomplete="username" required />
-			</Field>
-			<Field label="Password" {error}>
-				<PasswordInput bind:value={password} autocomplete="current-password" required />
-			</Field>
-			<Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-		</form>
+		{#if !ticket}
+			<form onsubmit={submit}>
+				<div class="head"><Logo size={48} /><h1>Sign in</h1></div>
+				<Field label="Username or email">
+					<input class="input" bind:value={login} autocomplete="username" required />
+				</Field>
+				<Field label="Password" {error}>
+					<PasswordInput bind:value={password} autocomplete="current-password" required />
+				</Field>
+				<Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+			</form>
+		{:else}
+			<form onsubmit={second}>
+				<div class="head"><Logo size={48} /><h1>Your code</h1></div>
+				<p class="lead">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+				<Field label="Code" {error}>
+					<input class="input mono" bind:value={code} autocomplete="one-time-code" inputmode="text" autocapitalize="none" spellcheck="false" required />
+				</Field>
+				<div class="row">
+					<Button type="button" variant="secondary" onclick={back} disabled={busy}>Back</Button>
+					<Button type="submit" disabled={busy}>{busy ? 'Checking…' : 'Sign in'}</Button>
+				</div>
+			</form>
+		{/if}
 	</Card>
 </main>
 
@@ -64,5 +107,14 @@
 	}
 	h1 {
 		margin: 0;
+	}
+	.lead {
+		margin: 0;
+		color: var(--muted);
+	}
+	.row {
+		display: flex;
+		gap: 0.6rem;
+		justify-content: flex-end;
 	}
 </style>

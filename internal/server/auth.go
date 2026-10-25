@@ -120,6 +120,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.loginPair.Reset(pairKey)
+	if s.secondFactor(r, u.ID) {
+		writeJSON(w, http.StatusOK, map[string]any{"twoFactor": true, "ticket": s.tickets.issue(u.ID)})
+		return
+	}
 	if err := s.startSession(w, r, s.Q, u.ID); err != nil {
 		apiError(w, http.StatusInternalServerError, "could not start session")
 		return

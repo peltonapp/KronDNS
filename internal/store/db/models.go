@@ -135,6 +135,13 @@ type Record struct {
 	LastError    sql.NullString
 }
 
+type RecoveryCode struct {
+	ID       int64
+	UserID   int64
+	CodeHash []byte
+	UsedAt   sql.NullString
+}
+
 type Session struct {
 	IDHash     []byte
 	UserID     int64
@@ -163,4 +170,12 @@ type User struct {
 	CreatedAt    string
 	WelcomedAt   sql.NullString
 	Theme        string
+}
+
+type UserTotp struct {
+	UserID    int64
+	SecretEnc []byte
+	EnabledAt sql.NullString
+	LastStep  int64
+	CreatedAt string
 }

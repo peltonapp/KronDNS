@@ -237,3 +237,20 @@ func TestArgsAcceptFlagsAnywhere(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestReset2FATurnsItOff(t *testing.T) {
+	c := newTestCLI(t)
+	ctx := context.Background()
+	u, _ := c.rt.Store.Q.GetUserByLogin(ctx, "arne")
+	c.rt.Store.Q.StartTOTP(ctx, db.StartTOTPParams{UserID: u.ID, SecretEnc: []byte("x")})
+	c.rt.Store.Q.EnableTOTP(ctx, db.EnableTOTPParams{UserID: u.ID, LastStep: 1})
+	c.rt.Store.Q.AddRecoveryCode(ctx, db.AddRecoveryCodeParams{UserID: u.ID, CodeHash: []byte("h")})
+	c.ok("", "users", "reset-2fa", "arne")
+	if _, err := c.rt.Store.Q.GetTOTP(ctx, u.ID); err == nil {
+		t.Fatal("the secret is still there")
+	}
+	if n, _ := c.rt.Store.Q.CountRecoveryCodes(ctx, u.ID); n != 0 {
+		t.Fatalf("%d recovery codes left", n)
+	}
+	c.fails("", "no user", "users", "reset-2fa", "ghost")
+}

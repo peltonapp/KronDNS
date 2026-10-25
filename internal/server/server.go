@@ -54,6 +54,8 @@ type Server struct {
 	inviteIP  *auth.Limiter
 	triggerRL *auth.Limiter
 	checkRL   *auth.Limiter
+	secRL     *auth.Limiter // password re-checks before security changes
+	tickets   *ticketStore
 	updateMu  sync.Mutex
 	// updaterClient has no timeout: an update takes minutes, and the request context ends it.
 	updaterClient *http.Client
@@ -83,6 +85,8 @@ func New(spa fs.FS, d Deps) http.Handler {
 		inviteIP:      auth.NewLimiter(20, 10*time.Minute),
 		triggerRL:     auth.NewLimiter(1, 5*time.Second),
 		checkRL:       auth.NewLimiter(1, 10*time.Second),
+		secRL:         auth.NewLimiter(5, 15*time.Minute),
+		tickets:       newTicketStore(),
 		updaterClient: &http.Client{},
 		avatarHTTP:    &http.Client{Timeout: 5 * time.Second},
 	}
@@ -96,6 +100,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/setup/complete", s.handleSetupComplete)
 
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/login/2fa", s.handleLogin2FA)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.handleMe))
 	mux.HandleFunc("GET /api/settings/ip-sources", s.requireAdmin(s.handleGetIPSources))
@@ -141,6 +146,11 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/profile", s.requireUser(s.handleUpdateProfile))
 	mux.HandleFunc("PUT /api/profile/theme", s.requireUser(s.handleSetTheme))
 	mux.HandleFunc("POST /api/profile/password", s.requireUser(s.handleChangePassword))
+	mux.HandleFunc("GET /api/profile/totp", s.requireUser(s.handleTOTPStatus))
+	mux.HandleFunc("POST /api/profile/totp/setup", s.requireUser(s.handleTOTPSetup))
+	mux.HandleFunc("POST /api/profile/totp/enable", s.requireUser(s.handleTOTPEnable))
+	mux.HandleFunc("POST /api/profile/totp/disable", s.requireUser(s.handleTOTPDisable))
+	mux.HandleFunc("POST /api/profile/totp/recovery", s.requireUser(s.handleTOTPRecovery))
 	mux.HandleFunc("GET /api/settings/instance", s.requireAdmin(s.handleGetInstance))
 	mux.HandleFunc("PUT /api/settings/instance", s.requireAdmin(s.handlePutInstance))
 	mux.HandleFunc("GET /api/gravatar", s.handleGravatarPreview)

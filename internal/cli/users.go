@@ -26,6 +26,7 @@ var usersCommands = []command{
 	{"create", "<username> [--email E] [--name N] [--role user|admin] [--password-stdin]", "Create an account. The password is asked for, or read from stdin.", usersCreate},
 	{"role", "<username> admin|user", "Change an account's role.", usersRole},
 	{"delete", "<username> --yes", "Delete an account with its hosts, records and tokens.", usersDelete},
+	{"reset-2fa", "<username>", "Turn off two-factor sign-in for an account (a lost phone and no recovery codes).", usersReset2FA},
 	{"reset-password", "<username> [--password-stdin]", "Set a new password and sign the account out everywhere (for a forgotten admin password).", usersReset},
 }
 
@@ -187,5 +188,24 @@ func usersReset(ctx context.Context, rt *Runtime, env Env, a *args) error {
 		return err
 	}
 	fmt.Fprintf(env.Stdout, "password of %s changed; every session was signed out\n", u.Username)
+	return nil
+}
+
+func usersReset2FA(ctx context.Context, rt *Runtime, env Env, a *args) error {
+	pos, err := a.need(1, "a username")
+	if err != nil {
+		return err
+	}
+	u, err := rt.user(ctx, pos[0])
+	if err != nil {
+		return err
+	}
+	if err := rt.Store.Q.DeleteRecoveryCodes(ctx, u.ID); err != nil {
+		return err
+	}
+	if err := rt.Store.Q.DeleteTOTP(ctx, u.ID); err != nil {
+		return err
+	}
+	fmt.Fprintf(env.Stdout, "two-factor sign-in is off for %s; the password alone signs in again\n", u.Username)
 	return nil
 }
