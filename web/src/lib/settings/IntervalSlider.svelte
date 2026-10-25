@@ -39,8 +39,9 @@
 </script>
 
 <div class="slider">
-	<div class="head">
+	<div class="row">
 		<strong class="now" aria-live="polite">{manual ? 'Manual only' : `Every ${intervalLabel(seconds)}`}</strong>
+		<span class="ends" aria-hidden="true">often ← → manual</span>
 	</div>
 	<input
 		type="range"
@@ -48,22 +49,22 @@
 		max={INTERVAL_STOPS.length - 1}
 		step="1"
 		bind:value={stop}
+		style="--p: {(stop / (INTERVAL_STOPS.length - 1)) * 100}%"
 		disabled={!loaded}
 		aria-label="How often to check for a new address"
 		aria-valuetext={manual ? 'Manual only' : `Every ${intervalLabel(seconds)}`}
 		onchange={save}
 		onkeyup={keys}
 	/>
-	<div class="ends"><span>Often</span><span>Manual</span></div>
 	<p class="note">
 		{#if manual}
-			KronDNS never looks up the address by itself. Records change only when you press <em>Update now</em>, call the webhook, or a device reports its address.
+			Never by itself: only <em>Update now</em>, the webhook or a reporting device change records.
 		{:else if seconds < 30}
-			That asks the echo services every {intervalLabel(seconds)}. They are free services run by others and may block an address that asks this often; 1 minute or more is kinder.
+			Very often: the free echo services may block an address that asks every {intervalLabel(seconds)}. 1 minute or more is kinder.
 		{:else if seconds < 60}
 			Frequent, but fine for the echo services.
 		{:else}
-			A new address is noticed within about {intervalLabel(seconds)}. Devices that report their address and the webhook are not affected by this setting.
+			A new address is noticed within about {intervalLabel(seconds)}. The webhook and reporting devices are not affected.
 		{/if}
 	</p>
 	<Status text={err || msg} tone={err ? 'err' : 'ok'} />
@@ -72,31 +73,102 @@
 <style>
 	.slider {
 		display: grid;
-		gap: 0.5rem;
+		gap: 0.4rem;
+	}
+	.row {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.75rem;
 	}
 	.now {
-		font-size: 1.1rem;
+		font-size: 1rem;
 	}
+	.ends {
+		color: var(--muted);
+		font-size: 0.78rem;
+		font-weight: 600;
+	}
+
+	/* A chunky key on a recessed track, like the buttons and the progress bars. */
 	input[type='range'] {
+		--track: 0.6rem;
+		--w: 1.5rem;
+		--h: 1.25rem;
+		appearance: none;
+		-webkit-appearance: none;
 		width: 100%;
-		accent-color: var(--primary);
 		height: 1.6rem;
+		margin: 0;
+		padding: 0;
+		background: transparent;
 		cursor: pointer;
+		touch-action: pan-y;
+	}
+	input[type='range']:focus {
+		outline: none;
+	}
+	input[type='range']::-webkit-slider-runnable-track {
+		height: var(--track);
+		border-radius: 1rem;
+		background: linear-gradient(to right, var(--primary) var(--p), var(--bg) var(--p));
+		box-shadow: inset 0 2px 0 hsl(0 0% 0% / 0.1);
+	}
+	input[type='range']::-moz-range-track {
+		height: var(--track);
+		border-radius: 1rem;
+		background: linear-gradient(to right, var(--primary) var(--p), var(--bg) var(--p));
+		box-shadow: inset 0 2px 0 hsl(0 0% 0% / 0.1);
+	}
+	input[type='range']::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		width: var(--w);
+		height: var(--h);
+		margin-top: calc((var(--track) - var(--h)) / 2 - 2px);
+		border: 0;
+		border-radius: 0.5rem;
+		background: var(--primary);
+		box-shadow: 0 3px 0 var(--primary-lip);
+		transition: transform 80ms ease, box-shadow 80ms ease;
+	}
+	input[type='range']::-moz-range-thumb {
+		width: var(--w);
+		height: var(--h);
+		border: 0;
+		border-radius: 0.5rem;
+		background: var(--primary);
+		box-shadow: 0 3px 0 var(--primary-lip);
+		transition: transform 80ms ease, box-shadow 80ms ease;
+	}
+	input[type='range']:active::-webkit-slider-thumb {
+		transform: translateY(2px);
+		box-shadow: 0 1px 0 var(--primary-lip);
+	}
+	input[type='range']:active::-moz-range-thumb {
+		transform: translateY(2px);
+		box-shadow: 0 1px 0 var(--primary-lip);
+	}
+	input[type='range']:focus-visible::-webkit-slider-thumb {
+		outline: 2px solid var(--primary);
+		outline-offset: 3px;
+	}
+	input[type='range']:focus-visible::-moz-range-thumb {
+		outline: 2px solid var(--primary);
+		outline-offset: 3px;
 	}
 	input[type='range']:disabled {
 		cursor: default;
 		opacity: 0.5;
 	}
-	.ends {
-		display: flex;
-		justify-content: space-between;
-		color: var(--muted);
-		font-size: 0.82rem;
-		font-weight: 600;
+	@media (prefers-reduced-motion: reduce) {
+		input[type='range']::-webkit-slider-thumb,
+		input[type='range']::-moz-range-thumb {
+			transition: none;
+		}
 	}
 	.note {
 		margin: 0;
 		color: var(--muted);
-		font-size: 0.9rem;
+		font-size: 0.85rem;
 	}
 </style>
