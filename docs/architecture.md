@@ -144,7 +144,15 @@ Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that co
 - **Lists:** custom dropdowns (keyboard accessible), centred empty states, and sort controls whose choice is remembered per page.
 - **Favicon:** the 7-row K as SVG, PNG, ICO, touch icon and web manifest.
 
-## Planned
-- Backups: opt-in in the wizard, daily at 03:00, everything included, a paginated list with download and restore.
-- A complete CLI for users, hosts, credentials and backups.
-- Search by keyword, passkeys and TOTP, Strato and Namecheap adapters, the Cloudflare token helper (prefilled token link; real OAuth needs a registered client per instance).
+## Versions, updates, backups, themes (latest)
+- **Versioning:** SemVer. Every build that is not a tagged release reports `0.0.0-indev` (or a `git describe` string) and is never offered an update; the first release is `1.0.0`. Tags are `vMAJOR.MINOR.PATCH`, the binary carries the number without the `v`. `internal/version` parses and compares; `RELEASING.md` is the checklist.
+- **Updates:** `internal/updates` asks the GitHub releases API for the latest stable release (only the version number is requested). Settings, About shows the result, a manual check button, an automatic daily check (instance setting, off unless chosen) and the update modal. The modal calls `POST /api/update/apply`, which only accepts the tag the last check found, takes a `pre-update` backup, then relays the updater sidecar's JSON-lines progress. The container is replaced mid-stream, so the page polls `/api/about` until the new version answers and then reloads. Without `UPDATER_URL` and `UPDATER_SECRET` the page shows the manual `docker compose pull && docker compose up -d` command instead.
+- **Backups:** `internal/backup`. A backup is `VACUUM INTO` (consistent while running), gzipped, with a JSON manifest (version, sha256, migrations, master-key fingerprint). The master key is deliberately not included. Stored in `KRONDNS_BACKUP_DIR` (default `backups/` beside the database), 0600. Daily at 03:00 server time when enabled (chosen in the wizard, Settings, Backups), keeping the last N automatic ones; manual, uploaded, `pre-restore` and `pre-update` backups are only removed by hand. Restore validates (gzip, integrity check, KronDNS tables, no newer migrations, checksum), takes a `pre-restore` backup, then copies every table in one transaction over the live connection (older backups work: missing columns take their defaults, then migrations run). A failed restore leaves the database untouched. Sessions are part of the data, so people signed in before the backup may be signed out.
+- **Hosts:** "Update now" (one host, the selection, or all) and "Recheck IP" call `POST /api/hosts/sync` and `POST /api/ip/recheck`, which share the webhook's logic, skip the 15 s detection cache and are limited to one call per user every 5 s. `POST /api/hosts/bulk-delete` removes several hosts.
+- **Selection:** `Selection` (a click with Shift selects the range in the order shown, across pages), `Check`, `SelectHeader` and `BulkBar` are used on hosts, credentials, users, invites, API tokens and backups. Bulk actions over single-row endpoints run one after another and report what failed.
+- **Pagination:** client-side (`Pagination`, `Pager`), page size remembered per list. All lists are fetched whole; server-side paging arrives with search.
+- **Themes:** Auto (follows the device), Light, Dark, saved per account (`users.theme`) and remembered in the browser so the first paint is right. Status colours are tokens in `app.css`.
+
+## Planned (later)
+- A complete CLI for users, hosts, credentials and backups (`krondns backup create|list|restore` will reuse `internal/backup`).
+- Search by keyword (with server-side paging), passkeys and TOTP, Strato and Namecheap adapters, the Cloudflare token helper (prefilled token link; real OAuth needs a registered client per instance).

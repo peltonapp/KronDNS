@@ -1,4 +1,9 @@
 <script lang="ts">
+	import BulkBar from '#lib/BulkBar.svelte';
+	import Check from '#lib/Check.svelte';
+	import SelectHeader from '#lib/SelectHeader.svelte';
+	import { Selection } from '#lib/selection.svelte';
+	import { runBulk, summarize } from '#lib/bulk';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
 	import Badge from '#lib/Badge.svelte';
@@ -37,6 +42,7 @@
 	let busy = $state(false);
 	let fileInput: HTMLInputElement;
 	const pg = new Pagination('backups');
+	const sel = new Selection<string>();
 
 	const KEEP = [7, 14, 30, 60, 90].map((n) => ({ value: String(n), label: `${n} backups` }));
 	const KINDS: Record<Backup['kind'], { label: string; tone: 'neutral' | 'ok' | 'warn' }> = {
@@ -57,6 +63,25 @@
 	$effect(() => {
 		load();
 	});
+
+	const order = $derived((st?.items ?? []).map((b) => b.name));
+	const pageNames = $derived(pg.slice(st?.items ?? []).map((b) => b.name));
+	$effect(() => {
+		sel.prune(order);
+	});
+	async function removeSelected() {
+		const picked = (st?.items ?? []).filter((b) => sel.has(b.name));
+		if (!(await confirmDialog({
+			title: `Delete ${picked.length} backup${picked.length === 1 ? '' : 's'}?`,
+			message: 'They are removed from the server. Download any you want to keep first.', confirmLabel: `Delete ${picked.length}`, danger: true
+		}))) return;
+		busy = true;
+		const r = await runBulk(picked, (b) => api(`/api/backups/${b.name}`, { method: 'DELETE' }));
+		msg = summarize('deleted', r);
+		sel.clear();
+		await load();
+		busy = false;
+	}
 
 	const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 	const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -192,9 +217,11 @@
 		{#if st && st.items.length === 0}
 			<p class="empty">No backups yet.</p>
 		{:else if st}
+			<SelectHeader {sel} page={pageNames} all={order} noun="backups" />
 			<ul class="list">
 				{#each pg.slice(st.items) as b (b.name)}
-					<li>
+					<li class:on={sel.has(b.name)}>
+						<Check label="Select the backup from {when(b.createdAt)}" checked={sel.has(b.name)} onclick={(e) => sel.click(b.name, order, e.shiftKey)} />
 						<div class="info">
 							<strong>{when(b.createdAt)}</strong>
 							<small>{size(b.size)}{b.version ? ` · KronDNS ${b.version}` : ''}</small>
@@ -210,11 +237,18 @@
 				{/each}
 			</ul>
 			<Pager {pg} total={st.items.length} noun="backups" />
+			<BulkBar count={sel.count} noun={sel.count === 1 ? 'backup selected' : 'backups selected'} onclear={() => sel.clear()}>
+				<Button type="button" variant="danger" onclick={removeSelected} disabled={busy}><IconTrash size={18} /> Delete</Button>
+			</BulkBar>
 		{/if}
 	</div>
 </section>
 
 <style>
+	.list li.on {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary);
+	}
 	.keep {
 		display: flex;
 		align-items: center;

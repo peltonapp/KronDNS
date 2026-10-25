@@ -19,8 +19,15 @@
 	import Toggle from '#lib/Toggle.svelte';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
+	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
+	import IconRadar from '@tabler/icons-svelte/icons/radar-2';
+	import BulkBar from '#lib/BulkBar.svelte';
+	import Check from '#lib/Check.svelte';
+	import SelectHeader from '#lib/SelectHeader.svelte';
+	import { Selection } from '#lib/selection.svelte';
 
 	const pg = new Pagination('hosts');
+	const sel = new Selection<number>();
 
 	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string }
 	interface Rec { id: number; hostId: number; providerId: number; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
@@ -83,6 +90,75 @@
 			default: return list.sort(byName);
 		}
 	});
+
+	const order = $derived(sorted.map((h) => h.id));
+	const pageIds = $derived(pg.slice(sorted).map((h) => h.id));
+	$effect(() => {
+		if (hosts) sel.prune(hosts.map((h) => h.id));
+	});
+
+	// --- update now / recheck IP -------------------------------------------
+	let act = $state<{ text: string; tone: 'ok' | 'err' }>({ text: '', tone: 'ok' });
+	let acting = $state(false);
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+	async function updateNow(ids?: number[]) {
+		acting = true;
+		act = { text: '', tone: 'ok' };
+		try {
+			const r = await api<{
+				hosts: { recordsQueued: number }[];
+				detected?: { ipv4: string; ipv6: string };
+				detectError?: string;
+			}>('/api/hosts/sync', { body: ids ? { ids } : {} });
+			const queued = r.hosts.reduce((n, h) => n + h.recordsQueued, 0);
+			const ip = r.detected ? ` Address: ${[r.detected.ipv4, r.detected.ipv6].filter(Boolean).join(' · ') || 'none found'}.` : '';
+			act = r.detectError
+				? { text: `Could not find your address (${r.detectError}). ${plural(queued, 'record')} re-applied with the last known one.`, tone: 'err' }
+				: { text: `${plural(r.hosts.length, 'host')} updated, ${plural(queued, 'record')} queued.${ip}`, tone: 'ok' };
+			await load();
+		} catch (x) {
+			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
+		} finally {
+			acting = false;
+		}
+	}
+
+	async function recheckIP() {
+		acting = true;
+		act = { text: '', tone: 'ok' };
+		try {
+			const r = await api<{ ipv4: string; ipv6: string; hosts: number }>('/api/ip/recheck', { method: 'POST' });
+			const ips = [r.ipv4 && `IPv4 ${r.ipv4}`, r.ipv6 && `IPv6 ${r.ipv6}`].filter(Boolean).join(' · ');
+			act = { text: `Your address is ${ips}. ${r.hosts ? `${plural(r.hosts, 'auto-detect host')} checked.` : 'No host uses auto-detect.'}`, tone: 'ok' };
+			await load();
+		} catch (x) {
+			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
+		} finally {
+			acting = false;
+		}
+	}
+
+	async function deleteSelected() {
+		const ids = sel.keys;
+		const ok = await confirmDialog({
+			title: `Delete ${plural(ids.length, 'host')}?`,
+			message: 'Their records and tokens are removed from KronDNS. The DNS records at your provider are not deleted.',
+			confirmLabel: `Delete ${ids.length}`, danger: true
+		});
+		if (!ok) return;
+		acting = true;
+		try {
+			const r = await api<{ deleted: number }>('/api/hosts/bulk-delete', { body: { ids } });
+			act = { text: `${plural(r.deleted, 'host')} deleted.`, tone: 'ok' };
+			sel.clear();
+			await load();
+		} catch (x) {
+			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
+		} finally {
+			acting = false;
+		}
+	}
 
 	const tone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' ? 'bad' : 'warn');
 	const credName = (id: number) => creds.find((c) => c.id === id)?.name ?? '?';
@@ -196,12 +272,17 @@
 	<h1>Hosts</h1>
 	<div class="tools">
 		{#if hosts && hosts.length > 1}<SortSelect key="hosts" options={SORTS} bind:value={sort} />{/if}
+		{#if hosts && hosts.length > 0}
+			<Button variant="secondary" onclick={recheckIP} disabled={acting}><IconRadar size={18} /> Recheck IP</Button>
+			<Button variant="secondary" onclick={() => updateNow()} disabled={acting}><IconRefresh size={18} /> Update all now</Button>
+		{/if}
 		<Button onclick={openAdd}><IconPlus size={18} /> Add host</Button>
 	</div>
 </div>
 <p class="lead">A host is a domain name whose address KronDNS keeps up to date at your DNS provider.</p>
 
 {#if loadErr}<p class="err" role="alert">{loadErr}</p>{/if}
+{#if hosts && hosts.length > 0}<Status text={act.text} tone={act.tone} />{/if}
 
 {#if hosts === null}
 	<Loader text="Loading…" />
@@ -209,17 +290,21 @@
 	<EmptyState icon={IconWorld} title="No hosts yet" text="A host is a domain whose address KronDNS keeps up to date at your DNS provider." action="Add your first host" onclick={openAdd} />
 {/if}
 
+<SelectHeader {sel} page={pageIds} all={order} noun="hosts" />
 <div class="hosts">
 	{#each pg.slice(sorted) as h (h.id)}
 		{@const hrecs = records.filter((r) => r.hostId === h.id)}
+		<div class="hostwrap" class:on={sel.has(h.id)}>
 		<Card>
 			<div class="hhead">
 				<div class="id">
+					<Check label="Select {h.name}" checked={sel.has(h.id)} onclick={(e) => sel.click(h.id, order, e.shiftKey)} />
 					<h2 class="mono">{h.name}</h2>
 					<Badge>{h.mode === 'detect' ? 'auto-detect' : 'push'}</Badge>
 				</div>
 				<div class="actions">
 					{#if h.mode === 'push'}<Button variant="secondary" onclick={() => openTokens(h)}>Tokens</Button>{/if}
+					<button class="icon" aria-label="Update {h.name} now" title="Update now" disabled={acting} onclick={() => updateNow([h.id])}><IconRefresh size={20} /></button>
 					<button class="icon" aria-label="Delete {h.name}" onclick={() => removeHost(h)}><IconTrash size={20} /></button>
 				</div>
 			</div>
@@ -238,9 +323,14 @@
 				{/each}
 			</ul>
 		</Card>
+		</div>
 	{/each}
 </div>
 <Pager {pg} total={sorted.length} noun="hosts" />
+<BulkBar count={sel.count} noun={sel.count === 1 ? 'host selected' : 'hosts selected'} onclear={() => sel.clear()}>
+	<Button type="button" variant="secondary" onclick={() => updateNow(sel.keys)} disabled={acting}><IconRefresh size={18} /> Update now</Button>
+	<Button type="button" variant="danger" onclick={deleteSelected} disabled={acting}><IconTrash size={18} /> Delete</Button>
+</BulkBar>
 
 <!-- Add host -->
 <Modal open={addOpen} title={created ? 'Host added' : 'Add host'} onclose={() => (addOpen = false)} wide>
@@ -385,6 +475,13 @@
 	.hosts {
 		display: grid;
 		gap: 1.25rem;
+	}
+	.hostwrap :global(.card) {
+		transition: border-color 120ms ease;
+	}
+	.hostwrap.on :global(.card) {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary), 0 4px 0 var(--primary-lip);
 	}
 	.hosts :global(.card) {
 		display: grid;
@@ -560,9 +657,13 @@
 		color: var(--muted);
 		cursor: pointer;
 	}
-	.icon:hover {
+	.icon:hover:not(:disabled) {
 		background: var(--secondary);
 		color: var(--text);
+	}
+	.icon:disabled {
+		opacity: 0.4;
+		cursor: default;
 	}
 	.empty {
 		margin: 0;

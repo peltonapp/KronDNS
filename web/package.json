@@ -31,6 +31,7 @@
 	"imports": {
 		"#lib/dialog.svelte": "./src/lib/dialog.svelte.ts",
 		"#lib/paginate.svelte": "./src/lib/paginate.svelte.ts",
+		"#lib/selection.svelte": "./src/lib/selection.svelte.ts",
 		"#lib/*.svelte": "./src/lib/*.svelte",
 		"#lib/*.css": "./src/lib/*.css",
 		"#lib/*": "./src/lib/*.ts"

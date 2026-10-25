@@ -1,4 +1,9 @@
 <script lang="ts">
+	import BulkBar from '#lib/BulkBar.svelte';
+	import Check from '#lib/Check.svelte';
+	import SelectHeader from '#lib/SelectHeader.svelte';
+	import { Selection } from '#lib/selection.svelte';
+	import { runBulk, summarize } from '#lib/bulk';
 	import Pager from '#lib/Pager.svelte';
 	import { Pagination } from '#lib/paginate.svelte';
 	import CopyButton from '#lib/CopyButton.svelte';
@@ -25,6 +30,9 @@
 	const ipg = new Pagination('invites');
 
 	const pg = new Pagination('users');
+	const sel = new Selection<number>();
+	const isel = new Selection<number>();
+	let bulkMsg = $state('');
 
 	let { data } = $props();
 	$effect(() => {
@@ -151,6 +159,41 @@
 			error = x instanceof ApiError ? x.message : 'Could not delete the user';
 		}
 	}
+	// You cannot select yourself: removing your own account from a list is never what was meant.
+	const others = $derived(sorted.filter((u) => !u.self));
+	const order = $derived(others.map((u) => u.id));
+	const pageIds = $derived(pg.slice(sorted).filter((u) => !u.self).map((u) => u.id));
+	const iorder = $derived(invites.map((i) => i.id));
+	const ipageIds = $derived(ipg.slice(invites).map((i) => i.id));
+	$effect(() => {
+		sel.prune(others.map((u) => u.id));
+		isel.prune(invites.map((i) => i.id));
+	});
+
+	async function removeSelected() {
+		const picked = others.filter((u) => sel.has(u.id));
+		if (!(await confirmDialog({
+			title: `Delete ${picked.length} user${picked.length === 1 ? '' : 's'}?`,
+			message: 'Their accounts, hosts, records and tokens are removed from KronDNS. DNS records at the provider are not touched.',
+			confirmLabel: `Delete ${picked.length}`, danger: true
+		}))) return;
+		const r = await runBulk(picked, (u) => api(`/api/users/${u.id}`, { method: 'DELETE' }));
+		bulkMsg = summarize('deleted', r);
+		sel.clear();
+		await load();
+	}
+	async function revokeSelected() {
+		const picked = invites.filter((i) => isel.has(i.id));
+		if (!(await confirmDialog({
+			title: `Revoke ${picked.length} invite${picked.length === 1 ? '' : 's'}?`,
+			message: 'The links stop working immediately.', confirmLabel: `Revoke ${picked.length}`, danger: true
+		}))) return;
+		const r = await runBulk(picked, (i) => api(`/api/invites/${i.id}`, { method: 'DELETE' }));
+		bulkMsg = summarize('revoked', r);
+		isel.clear();
+		await load();
+	}
+
 	const expires = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 </script>
 
@@ -169,9 +212,11 @@
 {#if users === null}
 	<Loader text="Loading…" />
 {:else}
+	<SelectHeader {sel} page={pageIds} all={order} noun="users" />
 	<ul class="list">
 		{#each pg.slice(sorted) as u (u.id)}
-			<li>
+			<li class:on={sel.has(u.id)}>
+				{#if u.self}<span class="nocheck" aria-hidden="true"></span>{:else}<Check label="Select {u.displayName}" checked={sel.has(u.id)} onclick={(e) => sel.click(u.id, order, e.shiftKey)} />{/if}
 				<img src="/api/avatar/{u.id}" alt="" width="40" height="40" />
 				<div class="who">
 					<strong>{u.displayName} {#if u.self}<Badge>you</Badge>{/if}</strong>
@@ -190,12 +235,19 @@
 		{/each}
 	</ul>
 	<Pager {pg} total={sorted.length} noun="users" />
+	<BulkBar count={sel.count} noun={sel.count === 1 ? 'user selected' : 'users selected'} onclear={() => sel.clear()}>
+		<Button type="button" variant="danger" onclick={removeSelected}><IconTrash size={18} /> Delete</Button>
+	</BulkBar>
+
+	<Status text={bulkMsg} />
 
 	{#if invites.length}
 		<h2>Pending invites</h2>
+		<SelectHeader sel={isel} page={ipageIds} all={iorder} noun="invites" />
 		<ul class="list">
 			{#each ipg.slice(invites) as i (i.id)}
-				<li>
+				<li class:on={isel.has(i.id)}>
+					<Check label="Select invite {i.email || 'link'}" checked={isel.has(i.id)} onclick={(e) => isel.click(i.id, iorder, e.shiftKey)} />
 					<div class="who">
 						<strong>{i.email || 'Link invite'}</strong>
 						<small>{i.role} · expires {expires(i.expiresAt)}</small>
@@ -205,6 +257,9 @@
 			{/each}
 		</ul>
 		<Pager pg={ipg} total={invites.length} noun="invites" />
+		<BulkBar count={isel.count} noun={isel.count === 1 ? 'invite selected' : 'invites selected'} onclear={() => isel.clear()}>
+			<Button type="button" variant="danger" onclick={revokeSelected}><IconTrash size={18} /> Revoke</Button>
+		</BulkBar>
 	{/if}
 {/if}
 
@@ -302,6 +357,14 @@
 		padding: 0;
 		display: grid;
 		gap: 0.6rem;
+	}
+	.list li.on {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary);
+	}
+	.nocheck {
+		width: 1.2rem;
+		flex: none;
 	}
 	.list li {
 		display: flex;

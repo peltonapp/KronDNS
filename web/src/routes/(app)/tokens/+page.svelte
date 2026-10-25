@@ -1,4 +1,10 @@
 <script lang="ts">
+	import Status from '#lib/Status.svelte';
+	import BulkBar from '#lib/BulkBar.svelte';
+	import Check from '#lib/Check.svelte';
+	import SelectHeader from '#lib/SelectHeader.svelte';
+	import { Selection } from '#lib/selection.svelte';
+	import { runBulk, summarize } from '#lib/bulk';
 	import Pager from '#lib/Pager.svelte';
 	import { Pagination } from '#lib/paginate.svelte';
 	import { api, ApiError } from '#lib/api';
@@ -13,6 +19,8 @@
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 
 	const pg = new Pagination('tokens');
+	const sel = new Selection<number>();
+	let bulkMsg = $state('');
 
 	interface Tok { id: number; prefix: string; label: string; createdAt: string; lastUsedAt?: string; revoked: boolean }
 	let tokens = $state<Tok[] | null>(null);
@@ -52,6 +60,25 @@
 		await load();
 	}
 
+	// Revoked tokens are history, not something to act on again.
+	const live = $derived((tokens ?? []).filter((t) => !t.revoked));
+	const order = $derived((tokens ?? []).map((t) => t.id));
+	const pageIds = $derived(pg.slice(tokens ?? []).filter((t) => !t.revoked).map((t) => t.id));
+	$effect(() => {
+		sel.prune(live.map((t) => t.id));
+	});
+	async function revokeSelected() {
+		const picked = live.filter((t) => sel.has(t.id));
+		if (!(await confirmDialog({
+			title: `Revoke ${picked.length} token${picked.length === 1 ? '' : 's'}?`,
+			message: 'Anything calling the webhook with them stops working.', confirmLabel: `Revoke ${picked.length}`, danger: true
+		}))) return;
+		const r = await runBulk(picked, (t) => api(`/api/api-tokens/${t.id}`, { method: 'DELETE' }));
+		bulkMsg = summarize('revoked', r);
+		sel.clear();
+		await load();
+	}
+
 	const tok = $derived(fresh ?? '<token>');
 	const all = $derived(`curl -fsS -X POST -H "Authorization: Bearer ${tok}" ${origin}/trigger`);
 	const some = $derived(`curl -fsS -X POST -H "Authorization: Bearer ${tok}" "${origin}/trigger?hosts=home.example.com,nas.example.com"`);
@@ -85,9 +112,11 @@
 			{:else if tokens.length === 0}
 				<p class="sub">No tokens yet. Create one below, then use it in the commands further down.</p>
 			{:else}
+				<SelectHeader {sel} page={pageIds} all={live.map((t) => t.id)} noun="tokens" />
 				<ul class="list">
 					{#each pg.slice(tokens) as t (t.id)}
-						<li>
+						<li class:on={sel.has(t.id)}>
+							{#if t.revoked}<span class="nocheck" aria-hidden="true"></span>{:else}<Check label="Select token {t.prefix}" checked={sel.has(t.id)} onclick={(e) => sel.click(t.id, live.map((x) => x.id), e.shiftKey)} />{/if}
 							<div class="info">
 								<strong class="mono">{t.prefix}</strong>
 								<small>{t.label || 'no label'} · {t.lastUsedAt ? `used ${ago(t.lastUsedAt)}` : 'never used'}</small>
@@ -99,6 +128,10 @@
 					{/each}
 				</ul>
 				<Pager {pg} total={tokens.length} noun="tokens" />
+				<Status text={bulkMsg} />
+				<BulkBar count={sel.count} noun={sel.count === 1 ? 'token selected' : 'tokens selected'} onclear={() => sel.clear()}>
+					<Button type="button" variant="danger" onclick={revokeSelected}><IconTrash size={18} /> Revoke</Button>
+				</BulkBar>
 			{/if}
 
 			<form class="inline" onsubmit={create}>
@@ -188,6 +221,14 @@
 		border: 1px solid var(--border);
 		border-radius: 0.75rem;
 		background: var(--bg);
+	}
+	.list li.on {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary);
+	}
+	.nocheck {
+		width: 1.2rem;
+		flex: none;
 	}
 	.info {
 		display: grid;

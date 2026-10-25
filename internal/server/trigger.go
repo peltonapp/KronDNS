@@ -28,11 +28,12 @@ type detectCache struct {
 	have bool
 }
 
-// detect runs (or reuses) a detection and reports it for the given hosts.
-func (s *Server) detect(ctx context.Context, hosts []db.Host) (ipdetect.Result, error) {
+// detect runs (or reuses) a detection and reports it for the given hosts. force skips the
+// throttle, for a person who just pressed a button and expects a fresh answer.
+func (s *Server) detect(ctx context.Context, hosts []db.Host, force bool) (ipdetect.Result, error) {
 	s.dc.mu.Lock()
 	defer s.dc.mu.Unlock()
-	if s.dc.have && time.Since(s.dc.at) < detectThrottle {
+	if !force && s.dc.have && time.Since(s.dc.at) < detectThrottle {
 		// Reuse the result, but still make sure these hosts have it.
 		if s.dc.err == nil {
 			for _, h := range hosts {
@@ -198,7 +199,16 @@ func (s *Server) handleTrigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := map[string]any{"unknown": unknown}
+	resp := s.syncHosts(r.Context(), targets, false)
+	resp["unknown"] = unknown
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// syncHosts re-detects the public address (when any target is in auto-detect mode) and
+// force-syncs every target to its provider. The result is what the webhook and the
+// "Update now" button both report.
+func (s *Server) syncHosts(ctx context.Context, targets []db.Host, force bool) map[string]any {
+	resp := map[string]any{}
 	var detectHosts []db.Host
 	for _, h := range targets {
 		if h.Mode == "detect" {
@@ -206,8 +216,8 @@ func (s *Server) handleTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(detectHosts) > 0 {
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-		res, err := s.detect(ctx, detectHosts)
+		dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		res, err := s.detect(dctx, detectHosts, force)
 		cancel()
 		if err != nil {
 			resp["detectError"] = err.Error()
@@ -215,18 +225,17 @@ func (s *Server) handleTrigger(w http.ResponseWriter, r *http.Request) {
 			resp["detected"] = map[string]string{"ipv4": addrString(res.V4.String()), "ipv6": addrString(res.V6.String())}
 		}
 	}
-
 	out := make([]triggeredHost, 0, len(targets))
 	for _, h := range targets {
-		n, _ := s.Engine.ForceSync(r.Context(), h.ID)
-		cur, err := s.Q.GetHost(r.Context(), h.ID) // re-read: detection may have just changed it
+		n, _ := s.Engine.ForceSync(ctx, h.ID)
+		cur, err := s.Q.GetHost(ctx, h.ID) // re-read: detection may have just changed it
 		if err != nil {
 			cur = h
 		}
 		out = append(out, triggeredHost{cur.Name, cur.Mode, cur.Ipv4.String, cur.Ipv6.String, n})
 	}
 	resp["hosts"] = out
-	writeJSON(w, http.StatusOK, resp)
+	return resp
 }
 
 func addrString(s string) string {

@@ -1,4 +1,10 @@
 <script lang="ts">
+	import Status from '#lib/Status.svelte';
+	import BulkBar from '#lib/BulkBar.svelte';
+	import Check from '#lib/Check.svelte';
+	import SelectHeader from '#lib/SelectHeader.svelte';
+	import { Selection } from '#lib/selection.svelte';
+	import { runBulk, summarize } from '#lib/bulk';
 	import Pager from '#lib/Pager.svelte';
 	import { Pagination } from '#lib/paginate.svelte';
 	import { api, ApiError } from '#lib/api';
@@ -14,6 +20,8 @@
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 
 	const pg = new Pagination('credentials');
+	const sel = new Selection<number>();
+	let bulkMsg = $state('');
 
 	interface Cred extends Credential { createdAt: string }
 
@@ -44,6 +52,25 @@
 			default: return list.sort(byName);
 		}
 	});
+
+	const order = $derived(sorted.map((c) => c.id));
+	const pageIds = $derived(pg.slice(sorted).map((c) => c.id));
+	$effect(() => {
+		if (creds) sel.prune(creds.map((c) => c.id));
+	});
+
+	async function removeSelected() {
+		const picked = sorted.filter((c) => sel.has(c.id));
+		if (!(await confirmDialog({
+			title: `Delete ${picked.length} credential${picked.length === 1 ? '' : 's'}?`,
+			message: 'The stored credentials are erased. Any that hosts still use cannot be deleted and are skipped.',
+			confirmLabel: `Delete ${picked.length}`, danger: true
+		}))) return;
+		const r = await runBulk(picked, (c) => api(`/api/providers/${c.id}`, { method: 'DELETE' }));
+		bulkMsg = summarize('deleted', r);
+		sel.clear();
+		await load();
+	}
 
 	const label = (id: string) => kinds.find((k) => k.id === id)?.label ?? id;
 
@@ -95,15 +122,21 @@
 {:else if creds.length === 0}
 	<EmptyState icon={IconPlug} title="No credentials yet" text="A credential gives KronDNS access to your DNS provider. You can also create one while adding a host." action="Create your first credential" onclick={() => (open = true)} />
 {:else}
+	<SelectHeader {sel} page={pageIds} all={order} noun="credentials" />
 	<ul class="list">
 		{#each pg.slice(sorted) as c (c.id)}
-			<li>
+			<li class:on={sel.has(c.id)}>
+				<Check label="Select {c.name}" checked={sel.has(c.id)} onclick={(e) => sel.click(c.id, order, e.shiftKey)} />
 				<div><strong>{c.name}</strong><small>{label(c.kind)}</small></div>
 				<button class="icon" aria-label="Delete {c.name}" onclick={() => remove(c)}><IconTrash size={20} /></button>
 			</li>
 		{/each}
 	</ul>
 	<Pager {pg} total={sorted.length} noun="credentials" />
+	<Status text={bulkMsg} />
+	<BulkBar count={sel.count} noun={sel.count === 1 ? 'credential selected' : 'credentials selected'} onclear={() => sel.clear()}>
+		<Button type="button" variant="danger" onclick={removeSelected}><IconTrash size={18} /> Delete</Button>
+	</BulkBar>
 {/if}
 
 <CredentialModal {open} {kinds} onclose={() => (open = false)} oncreated={async () => { open = false; await load(); }} />
@@ -140,10 +173,19 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		gap: 0.85rem;
 		padding: 0.8rem 1rem;
 		border: 1px solid var(--border);
 		border-radius: 0.8rem;
 		background: var(--card);
+	}
+	.list li > div:not(.acts) {
+		flex: 1;
+		min-width: 0;
+	}
+	.list li.on {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary);
 	}
 	.list small {
 		display: block;

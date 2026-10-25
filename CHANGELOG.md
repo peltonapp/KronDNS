@@ -7,3 +7,7 @@ All notable changes to KronDNS are listed here. The format follows
 ## [Unreleased]
 
 Everything so far is development (`0.0.0-indev`). The first release will be `1.0.0`.
+
+Built so far: first-run wizard, multi-user accounts and invites, hosts and credentials (Cloudflare), update by
+webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily backups with restore, themes,
+pagination and bulk actions.
