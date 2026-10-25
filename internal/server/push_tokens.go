@@ -1,0 +1,73 @@
+package server
+
+import (
+	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/store/db"
+	"net/http"
+	"strings"
+)
+
+// ---- push tokens ----------------------------------------------------------
+
+type tokenJSON struct {
+	ID         int64  `json:"id"`
+	Prefix     string `json:"prefix"`
+	Label      string `json:"label"`
+	LastUsedAt string `json:"lastUsedAt,omitempty"`
+	Revoked    bool   `json:"revoked"`
+}
+
+func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request, u db.User) {
+	hid, ok := idParam(r)
+	if !ok {
+		writeError(w, r, http.StatusNotFound)
+		return
+	}
+	if _, ok := s.ownHost(w, r, u, hid); !ok {
+		return
+	}
+	rows, _ := s.Q.ListHostTokens(r.Context(), hid)
+	out := make([]tokenJSON, 0, len(rows))
+	for _, t := range rows {
+		out = append(out, tokenJSON{t.ID, t.Prefix, t.Label, t.LastUsedAt.String, t.RevokedAt.Valid})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request, u db.User) {
+	hid, ok := idParam(r)
+	if !ok {
+		writeError(w, r, http.StatusNotFound)
+		return
+	}
+	if _, ok := s.ownHost(w, r, u, hid); !ok {
+		return
+	}
+	var req struct{ Label string }
+	if !decode(w, r, &req) {
+		return
+	}
+	prefix, secret, hash := auth.NewHostToken()
+	t, err := s.Q.CreateHostToken(r.Context(), db.CreateHostTokenParams{
+		HostID: hid, Prefix: prefix, TokenHash: hash, Label: strings.TrimSpace(req.Label),
+	})
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	// The secret is only ever shown here.
+	writeJSON(w, http.StatusCreated, map[string]any{"id": t.ID, "prefix": prefix, "token": prefix + "." + secret})
+}
+
+func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, u db.User) {
+	id, ok := idParam(r)
+	if !ok {
+		writeError(w, r, http.StatusNotFound)
+		return
+	}
+	if n, _ := s.Q.RevokeHostToken(r.Context(), db.RevokeHostTokenParams{ID: id, UserID: u.ID}); n == 0 {
+		apiError(w, http.StatusNotFound, "not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

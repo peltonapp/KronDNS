@@ -157,6 +157,9 @@ Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that co
 - **Alerts:** `internal/notify`. The engine reports every event it records through `Engine.OnEvent`; the notifier queues them (never blocking the engine), applies each user's choices (`notification_prefs`, defaults: failed updates on, the rest off) and sends one grouped message per user after 20 s. Three kinds: a domain update that gave up (once per record until it works again or 6 h pass), an IP address change (the first address a host gets is not a change), and an address that changed N times within H hours (counted from the events table, once per window per host). At most 10 messages per user per hour. Delivery goes through `Channel` implementations; email (to the account's own address, through the instance SMTP settings) is the first, Pushover, ntfy and the like would be more. Settings, Notifications is per user and has a test button.
 - **List views:** `ListShell` lays rows on a shared grid with column titles and keeps the height of a full page, so the pager and everything below stay put on the last page. Tokens and Backups use it; Backups is full width.
 
+## Code layout
+- No source file is longer than about 400 lines. Handlers are grouped by topic (`hosts.go`, `providers.go`, `records.go`, `push.go`, `push_tokens.go`, `lists.go`, `listing.go`), the backup package is split into `backup.go`, `restore.go` and `schedule.go`, and large Svelte pages hand their dialogs and tabs to components under `web/src/lib/` (`hosts/`, `users/`, `settings/`, `setup/`, `dashboard/`).
+
 ## Planned (later)
 - A complete CLI for users, hosts, credentials and backups (`krondns backup create|list|restore` will reuse `internal/backup`).
 - Passkeys and TOTP, Strato and Namecheap adapters, the Cloudflare token helper (prefilled token link; real OAuth needs a registered client per instance).

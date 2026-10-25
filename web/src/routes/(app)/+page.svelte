@@ -1,21 +1,13 @@
 <script lang="ts">
-	import Pager from '#lib/Pager.svelte';
-	import { ServerList } from '#lib/serverlist.svelte';
-	import SearchBox from '#lib/SearchBox.svelte';
 	import CopyButton from '#lib/CopyButton.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { ago } from '#lib/time';
 	import Badge from '#lib/Badge.svelte';
 	import BarChart from '#lib/BarChart.svelte';
-	import Button from '#lib/Button.svelte';
 	import Card from '#lib/Card.svelte';
 	import Loader from '#lib/Loader.svelte';
-	import IconCheck from '@tabler/icons-svelte/icons/check';
-
-	interface Ev { id: number; kind: string; payload: Record<string, string>; createdAt: string }
-	// The activity feed is its own paged, searchable list; it follows new events every 10 s.
-	const activity = new ServerList<Ev>('activity', '/api/activity', { sort: 'newest', poll: 10000 });
-	const HINTS = [{ key: 'kind', values: ['updated', 'changed', 'failed'], text: 'Kind of event' }];
+	import Checklist from '#lib/dashboard/Checklist.svelte';
+	import ActivityFeed from '#lib/dashboard/ActivityFeed.svelte';
 
 	interface Dash {
 		hosts: number;
@@ -45,42 +37,6 @@
 		return () => clearInterval(t);
 	});
 
-	function describe(e: Ev): { text: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' } {
-		const p = e.payload;
-		switch (e.kind) {
-			case 'ip.changed':
-				return { text: `${p.host} is now ${p.ip}`, tone: 'neutral' };
-			case 'record.updated':
-				return { text: `${p.name} (${p.type}) set to ${p.value}`, tone: 'ok' };
-			case 'job.failed':
-				return { text: `${p.name} (${p.type}) failed: ${p.error}`, tone: 'bad' };
-			default:
-				return { text: e.kind, tone: 'neutral' };
-		}
-	}
-	const label: Record<string, string> = { 'ip.changed': 'address', 'record.updated': 'updated', 'job.failed': 'failed' };
-	// --- first-steps checklist ---------------------------------------------
-	const steps = $derived([
-		{ done: (d?.credentials ?? 0) > 0, title: 'Create a credential', text: 'Give KronDNS access to your DNS provider. It is checked right away and stored encrypted.', action: 'Create credential', href: '/providers?add=1' },
-		{ done: (d?.hosts ?? 0) > 0, title: 'Add your first host', text: 'Enter the domain and choose where its address comes from.', action: 'Add host', href: '/hosts?add=1' },
-		{ done: (d?.records.ok ?? 0) > 0, title: 'See the first update land', text: 'Once an address is known, KronDNS writes the record. This step completes by itself.', action: '', href: '' }
-	]);
-	const doneCount = $derived(steps.filter((x) => x.done).length);
-	const allDone = $derived(doneCount === steps.length);
-	const firstOpen = $derived(steps.findIndex((x) => !x.done));
-	// If the last step completes while you watch, say so for a moment instead of just vanishing.
-	let sawIncomplete = $state(false);
-	let celebrate = $state(false);
-	$effect(() => {
-		if (!d) return;
-		if (!allDone) sawIncomplete = true;
-		else if (sawIncomplete && !celebrate) {
-			celebrate = true;
-			setTimeout(() => (celebrate = false), 7000);
-			sawIncomplete = false;
-		}
-	});
-
 	const healthy = $derived(d ? d.records.total > 0 && d.records.ok === d.records.total : false);
 </script>
 
@@ -96,35 +52,7 @@
 {#if d === null}
 	<Loader text="Loading…" />
 {:else}
-	{#if !allDone || celebrate}
-		<Card>
-			<div class="chk">
-				<div class="chk-head">
-					<h2>{allDone ? "You're all set" : "Let's get your first domain online"}</h2>
-					<span class="count">{doneCount} of {steps.length}</span>
-				</div>
-				<div class="prog" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax={steps.length} aria-valuenow={doneCount}>
-					<span style="width: {(doneCount / steps.length) * 100}%"></span>
-				</div>
-				<ol class="steps">
-					{#each steps as st, i}
-						<li class:done={st.done} class:current={i === firstOpen}>
-							<span class="dot" aria-hidden="true">{#if st.done}<IconCheck size={16} stroke={3} />{:else}{i + 1}{/if}</span>
-							<div class="stxt">
-								<strong>{st.title}</strong>
-								<small>{st.done ? 'Done' : st.text}</small>
-							</div>
-							{#if !st.done && st.action}
-								<Button variant={i === firstOpen ? 'primary' : 'secondary'} href={st.href}>{st.action}</Button>
-							{:else if !st.done}
-								<span class="wait">{firstOpen === i ? 'Waiting…' : ''}</span>
-							{/if}
-						</li>
-					{/each}
-				</ol>
-			</div>
-		</Card>
-	{/if}
+	<Checklist credentials={d.credentials} hosts={d.hosts} recordsOk={d.records.ok} />
 	{#if d.hosts > 0}
 	<div class="ips">
 		{#each [['IPv4', d.ips.ipv4, d.ips.ipv4Host], ['IPv6', d.ips.ipv6, d.ips.ipv6Host]] as [name, ip, host]}
@@ -175,24 +103,7 @@
 			<BarChart label="Record updates" days={d.chart.map((c) => ({ day: c.day, value: c.updates }))} />
 		</Card>
 		<Card>
-			<h2>Activity</h2>
-			{#if activity.empty}
-				<p class="sub">Nothing yet. Events appear here as addresses change.</p>
-			{:else if activity.items !== null}
-				<SearchBox bind:value={activity.q} placeholder="Search activity" label="Search activity" hints={HINTS} />
-				{#if activity.noMatch}<p class="sub">No events match “{activity.applied.trim()}”.</p>{/if}
-				<ul class="feed">
-					{#each activity.items as e (e.id)}
-						{@const x = describe(e)}
-						<li>
-							<Badge tone={x.tone}>{label[e.kind] ?? e.kind}</Badge>
-							<span class="msg">{x.text}</span>
-							<small>{ago(e.createdAt)}</small>
-						</li>
-					{/each}
-				</ul>
-				<Pager pg={activity.pg} total={activity.total} noun="events" />
-			{/if}
+			<ActivityFeed />
 		</Card>
 	</div>
 	{/if}
@@ -286,140 +197,6 @@
 		font-size: 1.1rem;
 		color: var(--muted);
 		font-weight: 600;
-	}
-	.feed {
-		list-style: none;
-		margin: 0.5rem 0 0;
-		padding: 0;
-		display: grid;
-		gap: 0.6rem;
-	}
-	.feed li {
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		gap: 0.6rem;
-		align-items: center;
-	}
-	.msg {
-		overflow-wrap: anywhere;
-		min-width: 0;
-	}
-	.chk {
-		display: grid;
-		gap: 0.9rem;
-	}
-	.chk-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 1rem;
-	}
-	.chk-head h2 {
-		margin: 0;
-	}
-	.count {
-		color: var(--muted);
-		font-weight: 700;
-		font-size: 0.9rem;
-	}
-	.prog {
-		height: 0.6rem;
-		border-radius: 1rem;
-		background: var(--bg);
-		box-shadow: inset 0 2px 0 hsl(0 0% 0% / 0.1);
-		overflow: hidden;
-	}
-	.prog span {
-		display: block;
-		height: 100%;
-		border-radius: 1rem;
-		background: var(--primary);
-		transition: width 500ms cubic-bezier(0.4, 0, 0.2, 1);
-	}
-	.steps {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		gap: 0.6rem;
-	}
-	.steps li {
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		padding: 0.75rem 0.9rem;
-		border: 1px solid var(--border);
-		border-radius: 0.8rem;
-		background: var(--bg);
-		flex-wrap: wrap;
-		transition: opacity 200ms ease;
-	}
-	.steps li:not(.done):not(.current) {
-		opacity: 0.75;
-	}
-	.steps li.current {
-		border-color: var(--primary);
-		box-shadow: 0 0 0 1px var(--primary);
-	}
-	.dot {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 1.8rem;
-		height: 1.8rem;
-		border-radius: 50%;
-		border: 2px solid var(--border);
-		font-weight: 800;
-		font-size: 0.85rem;
-		color: var(--muted);
-		transition: background 250ms ease, border-color 250ms ease;
-	}
-	li.current .dot {
-		border-color: var(--primary);
-		color: var(--primary);
-	}
-	li.done .dot {
-		background: var(--ok-solid);
-		border-color: var(--ok-solid);
-		color: white;
-	}
-	.stxt {
-		display: grid;
-		flex: 1;
-		min-width: 12rem;
-	}
-	.stxt small {
-		color: var(--muted);
-	}
-	li.done .stxt strong {
-		text-decoration: line-through;
-		text-decoration-color: var(--muted);
-	}
-	.wait {
-		color: var(--muted);
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.prog span,
-		.dot,
-		.steps li {
-			transition: none;
-		}
-	}
-	.icon {
-		display: grid;
-		place-items: center;
-		padding: 0.35rem;
-		border: 0;
-		border-radius: 0.5rem;
-		background: transparent;
-		color: var(--muted);
-		cursor: pointer;
-	}
-	.icon:hover {
-		background: var(--secondary);
-		color: var(--text);
 	}
 	.err {
 		color: var(--danger);

@@ -6,23 +6,17 @@
 	import Pager from '#lib/Pager.svelte';
 	import { ServerList } from '#lib/serverlist.svelte';
 	import SearchBox from '#lib/SearchBox.svelte';
-	import CopyButton from '#lib/CopyButton.svelte';
 	import Status from '#lib/Status.svelte';
-	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto } from '$app/navigation';
+	import CreateUserModal from '#lib/users/CreateUserModal.svelte';
+	import InviteModal from '#lib/users/InviteModal.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
-	import { cleanUsername } from '#lib/format';
 	import Badge from '#lib/Badge.svelte';
 	import Button from '#lib/Button.svelte';
-	import Card from '#lib/Card.svelte';
-	import Field from '#lib/Field.svelte';
 	import Loader from '#lib/Loader.svelte';
-	import Modal from '#lib/Modal.svelte';
 	import Select from '#lib/Select.svelte';
 	import SortSelect from '#lib/SortSelect.svelte';
-	import PasswordMeter from '#lib/PasswordMeter.svelte';
-	import Toggle from '#lib/Toggle.svelte';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconUserPlus from '@tabler/icons-svelte/icons/user-plus';
 	import IconMail from '@tabler/icons-svelte/icons/mail';
@@ -56,54 +50,9 @@
 	const HINTS = [{ key: 'role', values: ['admin', 'user'], text: 'Only this role' }];
 	const INVITE_HINTS = [{ key: 'role', values: ['admin', 'user'], text: 'Role the invite gives' }];
 
-	// --- create user ------------------------------------------------------
 	let createOpen = $state(false);
-	let nu = $state({ username: '', displayName: '', email: '', password: '', role: 'user' });
-	let nuErr = $state<{ field?: string; msg: string } | null>(null);
-
-	function openCreate() {
-		nu = { username: '', displayName: '', email: '', password: '', role: 'user' };
-		nuErr = null;
-		createOpen = true;
-	}
-	async function createUser(e: Event) {
-		e.preventDefault();
-		nuErr = null;
-		try {
-			await api('/api/users', { body: nu });
-			createOpen = false;
-			await load();
-		} catch (x) {
-			nuErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
-		}
-	}
-
-	// --- invite -----------------------------------------------------------
 	let inviteOpen = $state(false);
-	let inv = $state({ email: '', role: 'user', sendEmail: false });
-	let invErr = $state<{ field?: string; msg: string } | null>(null);
-	let result = $state<{ link: string; emailed: boolean; emailError?: string } | null>(null);
 
-	let emailReady = $state<boolean | null>(null); // null while we check
-
-	function openInvite() {
-		inv = { email: '', role: 'user', sendEmail: false };
-		invErr = null;
-		result = null;
-		inviteOpen = true;
-		emailReady = null;
-		api<{ configured: boolean }>('/api/settings/email').then((r) => (emailReady = r.configured)).catch(() => (emailReady = false));
-	}
-	async function createInvite(e: Event) {
-		e.preventDefault();
-		invErr = null;
-		try {
-			result = await api('/api/invites', { body: { ...inv, sendEmail: inv.sendEmail && !!inv.email && emailReady === true } });
-			await load();
-		} catch (x) {
-			invErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
-		}
-	}
 	async function revokeInvite(i: Inv) {
 		if (!(await confirmDialog({ title: 'Revoke this invite?', message: 'The link stops working immediately.', confirmLabel: 'Revoke', danger: true }))) return;
 		await api(`/api/invites/${i.id}`, { method: 'DELETE' });
@@ -165,8 +114,8 @@
 			<SearchBox bind:value={list.q} placeholder="Search users" label="Search users" hints={HINTS} />
 			<SortSelect key="users" options={SORTS} bind:value={list.sort} />
 		{/if}
-		<Button variant="secondary" onclick={openCreate}><IconUserPlus size={18} /> Create user</Button>
-		<Button onclick={openInvite}><IconMail size={18} /> Invite</Button>
+		<Button variant="secondary" onclick={() => (createOpen = true)}><IconUserPlus size={18} /> Create user</Button>
+		<Button onclick={() => (inviteOpen = true)}><IconMail size={18} /> Invite</Button>
 	</div>
 </div>
 <p class="lead">Invite people with a link (copied or emailed), or create accounts yourself. You can always do both.</p>
@@ -232,68 +181,8 @@
 	{/if}
 {/if}
 
-<Modal open={createOpen} title="Create user" onclose={() => (createOpen = false)}>
-	<form id="newuser" onsubmit={createUser}>
-		<Field label="Username" hint="a-z, 0-9 and _" error={nuErr?.field === 'username' ? nuErr.msg : ''}>
-			<input class="input mono" value={nu.username} oninput={(e) => { nu.username = cleanUsername(e.currentTarget.value); e.currentTarget.value = nu.username; }} maxlength="32" autocapitalize="none" spellcheck="false" required />
-		</Field>
-		<Field label="Display name (optional)" error={nuErr?.field === 'displayName' ? nuErr.msg : ''}>
-			<input class="input" bind:value={nu.displayName} />
-		</Field>
-		<Field label="Email (optional)" error={nuErr?.field === 'email' ? nuErr.msg : ''}>
-			<input class="input" type="email" bind:value={nu.email} />
-		</Field>
-		<Field label="Password" hint="They can change it later." error={nuErr?.field === 'password' ? nuErr.msg : ''}>
-			<PasswordInput bind:value={nu.password} autocomplete="new-password" required showLength />
-		</Field>
-		<PasswordMeter password={nu.password} userInputs={[nu.username, nu.email, nu.displayName]} />
-		<Field label="Role">
-			<Select bind:value={nu.role} label="Role" options={[{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }]} />
-		</Field>
-		<Status tone="err" text={(nuErr && !nuErr.field) ? nuErr.msg : ''} />
-	</form>
-	{#snippet footer()}
-		<Button type="button" variant="secondary" onclick={() => (createOpen = false)}>Cancel</Button>
-		<Button type="submit" form="newuser">Create user</Button>
-	{/snippet}
-</Modal>
-
-<Modal open={inviteOpen} title={result ? 'Invite ready' : 'Invite someone'} onclose={() => (inviteOpen = false)}>
-	{#if result}
-		<p class="lead">Share this link. It works once and expires in 7 days. <strong>It is shown only now.</strong></p>
-		<div class="link"><code>{result.link}</code></div>
-		{#if result.emailed}<p class="ok">Email sent to {inv.email}.</p>{/if}
-		<Status tone="err" text={result.emailError ? `Email not sent: ${result.emailError}` : ''} />
-	{:else}
-		<form id="invite" onsubmit={createInvite}>
-			<Field label="Email (optional)" hint="Locks the invite to this address, and lets us email it." error={invErr?.field === 'email' ? invErr.msg : ''}>
-				<input class="input" type="email" bind:value={inv.email} />
-			</Field>
-			<Field label="Role">
-				<Select bind:value={inv.role} label="Role" options={[{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }]} />
-			</Field>
-			<Toggle
-				bind:checked={inv.sendEmail}
-				label="Send by email"
-				description={emailReady === false ? "Email isn't set up on this instance yet." : !inv.email ? 'Enter an email address above to send the invite there.' : 'We email the link to the address above.'}
-				onText="Send"
-				offText="Don't send"
-				disabled={!inv.email || emailReady !== true}
-			/>
-			{#if emailReady === false}<p class="hint">Set it up under <a href="/settings#email" onclick={() => (inviteOpen = false)}>Settings → Email</a>, or just copy the link after creating the invite.</p>{/if}
-			<Status tone="err" text={(invErr && !invErr.field) ? invErr.msg : ''} />
-		</form>
-	{/if}
-	{#snippet footer()}
-		{#if result}
-			<CopyButton variant="button" text={result.link} label="Copy link" />
-			<Button onclick={() => (inviteOpen = false)}>Done</Button>
-		{:else}
-			<Button type="button" variant="secondary" onclick={() => (inviteOpen = false)}>Cancel</Button>
-			<Button type="submit" form="invite">Create invite</Button>
-		{/if}
-	{/snippet}
-</Modal>
+<CreateUserModal open={createOpen} onclose={() => (createOpen = false)} oncreated={load} />
+<InviteModal open={inviteOpen} onclose={() => (inviteOpen = false)} oncreated={load} />
 
 <style>
 	.top {
@@ -391,37 +280,9 @@
 		background: var(--secondary);
 		color: var(--danger);
 	}
-	.link {
-		padding: 0.7rem;
-		border-radius: 0.6rem;
-		background: var(--bg);
-		border: 1px solid var(--border);
-	}
-	.link code {
-		font-family: var(--font-mono);
-		font-size: 0.85rem;
-		overflow-wrap: anywhere;
-	}
-	.hint {
-		margin: 0;
-		color: var(--muted);
-		font-size: 0.88rem;
-	}
-	.hint a {
-		color: var(--primary);
-		font-weight: 600;
-	}
 	.err {
 		margin: 0;
 		color: var(--danger);
 		font-weight: 600;
-	}
-	.ok {
-		margin: 0;
-		color: var(--muted);
-		font-weight: 600;
-	}
-	.lead strong {
-		color: var(--text);
 	}
 </style>
