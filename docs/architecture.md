@@ -90,3 +90,14 @@ users ─┬─< sessions
 - Provider adapter interface (list/upsert record, error classification: retryable vs permanent).
 - Agent protocol (likely a thin client calling the webhook endpoint).
 - PostgreSQL migration dialect handling (separate migration directories vs. a shared subset).
+
+## Install and update
+
+- **Install:** `install.sh` (served from your own host, also attached to each release) checks for Docker and the compose plugin, downloads `docker-compose.yml` from the release and verifies it against `SHA256SUMS`, generates `.env` secrets once (never overwritten), then pulls and starts the stack. Docker Compose and plain `docker run` use the same images (`ghcr.io/trc-loop/krondns`).
+- **In-app update (admin only):** the app container never touches the Docker socket. The `updater` sidecar (`cmd/updater`) holds it and exposes one authenticated call, `POST /update {"tag": "vX.Y.Z"}`, reachable only on the compose network. It pulls only the configured image, streams per-layer pull progress as NDJSON (`pull` → `recreate` → `done`/`error`), writes `KRONDNS_TAG` to `.env`, and runs `docker compose up -d --no-deps krondns`. The app relays those events to the settings page over SSE; once `/healthz` answers again on the new version, the page reloads.
+- **Not covered yet:** the app-side endpoint and settings UI (need auth and roles first), image signature verification in the updater (images are cosign-signed in CI, but the updater trusts GHCR over TLS for now), and updating the updater itself.
+- Remove the `updater` service from the compose file to disable in-app updates entirely.
+
+## UI rules
+
+Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that collapses on press, neutral shadows only. No glow, no blue-to-purple gradients. Fonts are self-hosted via `@fontsource` (bundled by Vite, no CDN). The Record K logo has a full 7-row and a compact 5-row variant (below 28 px) and animates as the loader. Errors: SPA routes use `+error.svelte`; the Go server renders a self-contained HTML page (or JSON for `/api/` and non-browser clients) and turns panics into the 500 page.

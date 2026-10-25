@@ -1,0 +1,51 @@
+:root {
+	--hue: 220;
+	--primary: hsl(var(--hue) 85% 55%);
+	--primary-lip: hsl(228 70% 33%);
+	--bg: hsl(var(--hue) 25% 96%);
+	--card: hsl(var(--hue) 25% 92%);
+	--secondary: hsl(var(--hue) 22% 88%);
+	--text: hsl(var(--hue) 30% 8%);
+	--muted: hsl(var(--hue) 12% 38%);
+	--border: hsl(var(--hue) 20% 80%);
+	--lip: hsl(var(--hue) 18% 70%);
+	--shadow: 0 0% 0%;
+	--danger: hsl(355 80% 55%);
+	--danger-lip: hsl(355 65% 32%);
+	--font-ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: hsl(var(--hue) 25% 8%);
+		--card: hsl(var(--hue) 25% 12%);
+		--secondary: hsl(var(--hue) 22% 16%);
+		--text: hsl(var(--hue) 20% 94%);
+		--muted: hsl(var(--hue) 12% 70%);
+		--border: hsl(var(--hue) 20% 22%);
+		--lip: hsl(var(--hue) 25% 6%);
+		--shadow: 0 0% 0%;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-ui);
+	line-height: 1.5;
+}
+
+code,
+.mono {
+	font-family: var(--font-mono);
+}

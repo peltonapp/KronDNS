@@ -13,8 +13,12 @@ func New(spa fs.FS) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("ok"))
 	})
+	// Unknown API paths must not fall through to the SPA.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, http.StatusNotFound)
+	})
 	mux.Handle("/", spaHandler(spa))
-	return mux
+	return recoverer(mux)
 }
 
 // spaHandler serves static files and falls back to index.html for client routes.
