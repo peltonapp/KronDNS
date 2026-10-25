@@ -6,6 +6,7 @@
 	import Status from '#lib/Status.svelte';
 	import Toggle from '#lib/Toggle.svelte';
 	import IconSend from '@tabler/icons-svelte/icons/send';
+	import PushChannels from '#lib/settings/PushChannels.svelte';
 
 	interface Prefs {
 		onFailed: boolean;
@@ -124,7 +125,7 @@
 <section>
 	<div class="about">
 		<h2>How</h2>
-		<p>Email works now. More ways to be told, such as Pushover or ntfy, can be added later.</p>
+		<p>By email, and optionally as a push notification on your phone (below).</p>
 	</div>
 	<div class="controls">
 		{#if st}
@@ -144,6 +145,8 @@
 		{/if}
 	</div>
 </section>
+
+<PushChannels />
 
 <style>
 	.flap {

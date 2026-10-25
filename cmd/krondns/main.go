@@ -124,6 +124,7 @@ func run() error {
 		return err
 	}
 	alerts := notify.New(st.Q, server.InstanceName(st.Q), notify.EmailChannel{Mail: server.NewMailer(st.Q, box)})
+	alerts.Box = box
 	eng.OnEvent = alerts.Publish
 	checker := updates.New(cfg.ReleasesAPI, version)
 	srv := &http.Server{

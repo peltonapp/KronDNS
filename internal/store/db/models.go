@@ -8,6 +8,11 @@ import (
 	"database/sql"
 )
 
+type AlertState struct {
+	Key    string
+	SeenAt string
+}
+
 type ApiToken struct {
 	ID         int64
 	UserID     int64
@@ -97,6 +102,15 @@ type Job struct {
 	LastError   sql.NullString
 	CreatedAt   string
 	FinishedAt  sql.NullString
+}
+
+type NotificationChannel struct {
+	ID        int64
+	UserID    int64
+	Kind      string
+	Name      string
+	ConfigEnc []byte
+	CreatedAt string
 }
 
 type NotificationPref struct {

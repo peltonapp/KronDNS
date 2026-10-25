@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/store/db"
 )
 
@@ -44,61 +45,6 @@ type Channel interface {
 // Mailer sends one plain-text email; it returns ErrNotConfigured when SMTP is not set up.
 type Mailer interface {
 	Send(ctx context.Context, to, subject, body string) error
-}
-
-// Prefs are one user's choices.
-type Prefs struct {
-	OnFailed   bool `json:"onFailed"`
-	OnIPChange bool `json:"onIpChange"`
-	OnFlap     bool `json:"onFlap"`
-	FlapCount  int  `json:"flapCount"`
-	FlapHours  int  `json:"flapHours"`
-	Email      bool `json:"email"`
-}
-
-// Defaults apply to a user who never opened the settings. A failed update is the one thing
-// worth hearing about by default; the rest is opt-in.
-var Defaults = Prefs{OnFailed: true, FlapCount: 3, FlapHours: 24, Email: true}
-
-// Valid reports whether the numbers are within what the database accepts.
-func (p Prefs) Valid() error {
-	if p.FlapCount < 2 || p.FlapCount > 100 {
-		return errors.New("choose between 2 and 100 changes")
-	}
-	if p.FlapHours < 1 || p.FlapHours > 720 {
-		return errors.New("choose a period between 1 and 720 hours")
-	}
-	return nil
-}
-
-func prefsFromRow(r db.NotificationPref) Prefs {
-	return Prefs{r.OnFailed == 1, r.OnIpChange == 1, r.OnFlap == 1, int(r.FlapCount), int(r.FlapHours), r.Email == 1}
-}
-
-// Load returns a user's preferences, or the defaults.
-func Load(ctx context.Context, q *db.Queries, userID int64) (Prefs, error) {
-	row, err := q.GetNotificationPrefs(ctx, userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Defaults, nil
-	}
-	if err != nil {
-		return Prefs{}, err
-	}
-	return prefsFromRow(row), nil
-}
-
-// Save stores a user's preferences.
-func Save(ctx context.Context, q *db.Queries, userID int64, p Prefs) error {
-	b := func(v bool) int64 {
-		if v {
-			return 1
-		}
-		return 0
-	}
-	return q.UpsertNotificationPrefs(ctx, db.UpsertNotificationPrefsParams{
-		UserID: userID, OnFailed: b(p.OnFailed), OnIpChange: b(p.OnIPChange), OnFlap: b(p.OnFlap),
-		FlapCount: int64(p.FlapCount), FlapHours: int64(p.FlapHours), Email: b(p.Email),
-	})
 }
 
 // EmailChannel delivers by email to the user's own address.
@@ -133,6 +79,8 @@ type Notifier struct {
 	Channels []Channel
 	// Name is the instance name, used in subjects.
 	Name func(ctx context.Context) string
+	// Box opens the settings of the push channels (ntfy, Pushover); without it only email is used.
+	Box *secrets.Box
 
 	// Batch is how long alerts for one user are collected before they are sent.
 	Batch time.Duration
@@ -176,6 +124,8 @@ const failureQuiet = 6 * time.Hour // one failure alert per record until it reco
 
 // Run handles events until ctx ends.
 func (n *Notifier) Run(ctx context.Context) {
+	n.Restore(ctx)
+	n.Restore(ctx)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -203,7 +153,10 @@ func (n *Notifier) handle(ctx context.Context, ev Event) {
 	key := fmt.Sprintf("%d|%s|%s", ev.UserID, str(ev.Payload, "name"), str(ev.Payload, "type"))
 	switch ev.Kind {
 	case "record.updated":
-		delete(n.failedSeen, key) // it works again; the next failure is news
+		if _, ok := n.failedSeen[key]; ok {
+			delete(n.failedSeen, key) // it works again; the next failure is news
+			n.Q.DropAlertState(ctx, "fail|"+key)
+		}
 	case "job.failed":
 		if !prefs.OnFailed {
 			return
@@ -212,6 +165,7 @@ func (n *Notifier) handle(ctx context.Context, ev Event) {
 			return
 		}
 		n.failedSeen[key] = n.now()
+		n.Q.PutAlertState(ctx, db.PutAlertStateParams{Key: "fail|" + key, SeenAt: stamp(n.now())})
 		p := n.get(ev.UserID)
 		p.failed = append(p.failed, fmt.Sprintf("%s (%s): %s", str(ev.Payload, "name"), str(ev.Payload, "type"), str(ev.Payload, "error")))
 	case "ip.changed":
@@ -293,6 +247,7 @@ func (n *Notifier) send(ctx context.Context, userID int64, p *pending) {
 		quiet := seen && n.now().Sub(last) < time.Duration(prefs.FlapHours)*time.Hour
 		if !quiet {
 			n.flapSeen[k] = n.now()
+			n.Q.PutAlertState(ctx, db.PutAlertStateParams{Key: "flap|" + k, SeenAt: stamp(n.now())})
 		}
 		n.mu.Unlock()
 		if !quiet {
@@ -300,9 +255,6 @@ func (n *Notifier) send(ctx context.Context, userID int64, p *pending) {
 		}
 	}
 	if len(p.failed) == 0 && len(p.changes) == 0 && len(flaps) == 0 {
-		return
-	}
-	if !prefs.Email {
 		return
 	}
 	if n.limited(userID) {
@@ -326,6 +278,7 @@ func (n *Notifier) send(ctx context.Context, userID int64, p *pending) {
 			slog.Warn("alerts: delivery failed", "channel", ch.ID(), "user", userID, "err", err)
 		}
 	}
+	n.deliverPush(ctx, u, msg)
 }
 
 func (n *Notifier) limited(userID int64) bool {
