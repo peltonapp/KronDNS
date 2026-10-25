@@ -5,6 +5,7 @@
 		"allowJs": true,
 		"checkJs": true,
 		"esModuleInterop": true,
+		"skipLibCheck": true,
 		"moduleResolution": "bundler"
 	}
 }
