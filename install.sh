@@ -69,11 +69,11 @@ say "Waiting for KronDNS to become healthy"
 for _ in $(seq 1 60); do
   if curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then
     say "Done. Open http://<this-host>:$PORT"
-    code="$(docker compose logs krondns 2>/dev/null | grep -o 'code=[A-Z0-9-]*' | tail -1 | cut -d= -f2 || true)"
+    code="$(docker compose logs krondns 2>/dev/null | grep -o 'SETUP CODE: [A-Z0-9-]*' | tail -1 | sed 's/SETUP CODE: //' || true)"
     if [ -n "$code" ]; then
       say "First-run setup code: $code  (enter it in the setup wizard)"
     else
-      say "Already set up. If you need the code again: docker compose -f $DIR/docker-compose.yml logs krondns | grep 'setup code'"
+      say "Already set up. If you need the code again: docker compose -f $DIR/docker-compose.yml logs krondns | grep 'SETUP CODE'"
     fi
     exit 0
   fi

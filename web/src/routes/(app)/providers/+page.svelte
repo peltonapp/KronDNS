@@ -4,6 +4,7 @@
 	import Card from '$lib/Card.svelte';
 	import Field from '$lib/Field.svelte';
 	import Loader from '$lib/Loader.svelte';
+	import { confirmDialog } from '$lib/dialog.svelte';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 
@@ -53,7 +54,7 @@
 	}
 
 	async function remove(p: Provider) {
-		if (!confirm(`Delete provider "${p.name}"? Its stored credentials are erased.`)) return;
+		if (!(await confirmDialog({ title: `Delete "${p.name}"?`, message: 'The stored credentials are erased. Records using them must be removed first.', confirmLabel: 'Delete', danger: true }))) return;
 		try {
 			await api(`/api/providers/${p.id}`, { method: 'DELETE' });
 			await load();

@@ -44,29 +44,78 @@ func (s *Server) handleAvatar(w http.ResponseWriter, r *http.Request, _ db.User)
 	io.WriteString(w, initialsSVG(u.DisplayName, u.Username))
 }
 
+// fetchGravatar asks Gravatar for the image of an email. A nil result with a nil
+// error means Gravatar has no picture for that address.
+func (s *Server) fetchGravatar(ctx context.Context, email string) ([]byte, string, error) {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(email))))
+	url := fmt.Sprintf("https://www.gravatar.com/avatar/%s?s=256&d=404", hex.EncodeToString(sum[:]))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	resp, err := s.avatarHTTP.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	ctype := resp.Header.Get("Content-Type")
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(ctype, "image/") {
+		return nil, ctype, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+	return data, ctype, err
+}
+
 func (s *Server) gravatar(ctx context.Context, u db.User) ([]byte, string) {
 	if c, err := s.Q.GetAvatarCache(ctx, u.ID); err == nil {
 		if t, err := time.Parse(timeFmt, c.FetchedAt); err == nil && time.Since(t) < avatarTTL {
 			return c.Data, c.ContentType.String // nil data = negative cache
 		}
 	}
-	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(u.Email.String))))
-	url := fmt.Sprintf("https://www.gravatar.com/avatar/%s?s=256&d=404", hex.EncodeToString(sum[:]))
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	resp, err := s.avatarHTTP.Do(req)
+	data, ctype, err := s.fetchGravatar(ctx, u.Email.String)
 	if err != nil {
 		return nil, "" // network failure: do not cache, fall back to initials
-	}
-	defer resp.Body.Close()
-	var data []byte
-	ctype := resp.Header.Get("Content-Type")
-	if resp.StatusCode == http.StatusOK && strings.HasPrefix(ctype, "image/") {
-		data, _ = io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	}
 	s.Q.UpsertAvatarCache(ctx, db.UpsertAvatarCacheParams{
 		UserID: u.ID, Data: data, ContentType: sql.NullString{String: ctype, Valid: data != nil}, FetchedAt: now(),
 	})
 	return data, ctype
+}
+
+// handleGravatarPreview lets the wizard and settings show the picture live while
+// the user decides. It is open to a signed-in user or someone holding a setup
+// token, and the browser still never contacts Gravatar itself.
+func (s *Server) handleGravatarPreview(w http.ResponseWriter, r *http.Request) {
+	ok := false
+	if _, signedIn := s.currentUser(r); signedIn {
+		ok = true
+	} else if c, err := r.Cookie(setupCookie); err == nil && s.Gate.Valid(c.Value) {
+		ok = true
+	}
+	if !ok {
+		apiError(w, http.StatusUnauthorized, "sign in required")
+		return
+	}
+	ip := clientIP(r)
+	if s.previewIP.Blocked(ip) {
+		apiError(w, http.StatusTooManyRequests, "slow down")
+		return
+	}
+	s.previewIP.Fail(ip) // counts every request; the limit is requests per window
+	email := strings.TrimSpace(r.URL.Query().Get("email"))
+	if validEmail(email) != nil {
+		apiError(w, http.StatusUnprocessableEntity, "enter a valid email address")
+		return
+	}
+	data, ctype, err := s.fetchGravatar(r.Context(), email)
+	if err != nil {
+		apiError(w, http.StatusBadGateway, "could not reach Gravatar")
+		return
+	}
+	if data == nil {
+		apiError(w, http.StatusNotFound, "no Gravatar for that address")
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Write(data)
 }
 
 var avatarColors = []string{"#2f6fed", "#1f9d6b", "#d9822b", "#c2415d", "#7a5af8", "#0e8aa6"}

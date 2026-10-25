@@ -4,7 +4,10 @@ package auth
 import (
 	"crypto/rand"
 	"crypto/subtle"
-	"log/slog"
+	"fmt"
+	"io"
+	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,13 +25,15 @@ const (
 // operator) is the only one who can claim a fresh instance.
 type SetupGate struct {
 	mu       sync.Mutex
+	out      io.Writer // where the banner goes (stderr; replaced in tests)
+	webURL   string
 	code     string
 	attempts int
 	tokens   map[string]time.Time // setup token -> expiry
 }
 
 func NewSetupGate() *SetupGate {
-	g := &SetupGate{tokens: map[string]time.Time{}}
+	g := &SetupGate{tokens: map[string]time.Time{}, out: os.Stderr}
 	g.rotate(false)
 	return g
 }
@@ -51,14 +56,29 @@ func (g *SetupGate) rotate(announce bool) {
 	}
 }
 
+// announce prints a banner that is hard to miss in a wall of log lines. It is
+// plain ASCII so it renders in any terminal, including the Windows console.
 func (g *SetupGate) announce() {
-	slog.Warn("first-run setup code (open the web UI and enter it)", "code", g.code)
+	bar := strings.Repeat("=", 64)
+	url := g.webURL
+	if url == "" {
+		url = "the web UI"
+	}
+	fmt.Fprintf(g.out, "\n\n\n  %s\n\n", bar)
+	fmt.Fprintf(g.out, "   >>>  KRONDNS FIRST-RUN SETUP\n\n")
+	fmt.Fprintf(g.out, "        1. Open   %s\n", url)
+	fmt.Fprintf(g.out, "        2. Enter this code:\n\n")
+	fmt.Fprintf(g.out, "        >>>>>>>>   SETUP CODE: %s   <<<<<<<<\n\n", g.code)
+	fmt.Fprintf(g.out, "        The code works once and changes after 5 wrong attempts.\n")
+	fmt.Fprintf(g.out, "\n  %s\n\n\n", bar)
 }
 
-// Announce logs the current code. Call it only when setup is actually pending.
-func (g *SetupGate) Announce() {
+// Announce prints the current code. Call it only when setup is actually pending.
+// webURL is shown so the operator knows where to enter it.
+func (g *SetupGate) Announce(webURL string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.webURL = webURL
 	if g.code != "" {
 		g.announce()
 	}

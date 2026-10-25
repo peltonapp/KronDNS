@@ -70,3 +70,8 @@ textarea.input {
 	font-size: 0.85rem;
 	resize: vertical;
 }
+
+/* Multi-line fields keep their size; the layout should not jump around. */
+textarea {
+	resize: none;
+}

@@ -3,6 +3,9 @@
 	import { api, ApiError, type User } from '$lib/api';
 	import Button from '$lib/Button.svelte';
 	import Field from '$lib/Field.svelte';
+	import GravatarPreview from '$lib/GravatarPreview.svelte';
+	import Modal from '$lib/Modal.svelte';
+	import Toggle from '$lib/Toggle.svelte';
 	import { fade } from 'svelte/transition';
 
 	let { data } = $props();
@@ -65,6 +68,7 @@
 	let next = $state('');
 	let confirm = $state('');
 	let pwMsg = $state('');
+	let pwOpen = $state(false);
 	let pwErr = $state<{ field?: string; msg: string } | null>(null);
 
 	async function changePassword(e: Event) {
@@ -78,6 +82,7 @@
 		try {
 			await api('/api/profile/password', { body: { current, new: next } });
 			current = next = confirm = '';
+			pwOpen = false;
 			pwMsg = 'Password changed. Other devices were signed out.';
 		} catch (err) {
 			pwErr = err instanceof ApiError ? { field: err.field, msg: err.message } : { msg: 'Could not reach the server' };
@@ -85,7 +90,7 @@
 	}
 
 	// --- instance (admin) ------------------------------------------------
-	let inst = $state({ name: '', publicUrl: '', signupMode: 'invite', updateCheck: false });
+	let inst = $state({ name: '', publicUrl: '', updateCheck: false });
 	let instMsg = $state('');
 	let instErr = $state<{ field?: string; msg: string } | null>(null);
 	let instLoaded = $state(false);
@@ -150,13 +155,13 @@
 						<p>Without Gravatar you get a generated initials avatar.</p>
 					</div>
 					<div class="controls">
-						<label class="choice" class:off={!email}>
-							<input type="checkbox" bind:checked={gravatar} disabled={!email} />
-							<span>
-								<strong>Use Gravatar</strong><br />
-								<small>Fetched and cached by this server. Gravatar sees the server's IP and a hash of your email, never your browser.{#if !email} Add an email first.{/if}</small>
-							</span>
-						</label>
+						<Toggle
+							bind:checked={gravatar}
+							label="Gravatar"
+							description="Fetched and cached by this server. Gravatar sees the server's IP and a hash of your email, never your browser.{email ? '' : ' Add an email address first.'}"
+							disabled={!email}
+						/>
+						{#if gravatar && email}<GravatarPreview {email} name={displayName} />{/if}
 						{#if profileErr && (!profileErr.field || profileErr.field === 'gravatar')}<p class="err" role="alert">{profileErr.msg}</p>{/if}
 					</div>
 				</section>
@@ -166,30 +171,18 @@
 				</div>
 			</form>
 		{:else if tab === 'security'}
-			<form onsubmit={changePassword}>
-				<section>
-					<div class="about">
-						<h2>Password</h2>
-						<p>Changing it signs out all your other devices.</p>
-					</div>
-					<div class="controls">
-						<Field label="Current password" error={pwErr?.field === 'current' ? pwErr.msg : ''}>
-							<input class="input" type="password" bind:value={current} autocomplete="current-password" required />
-						</Field>
-						<Field label="New password" hint="At least 10 characters." error={pwErr?.field === 'new' ? pwErr.msg : ''}>
-							<input class="input" type="password" bind:value={next} autocomplete="new-password" required />
-						</Field>
-						<Field label="Confirm new password" error={pwErr?.field === 'confirm' ? pwErr.msg : ''}>
-							<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
-						</Field>
-						{#if pwErr && !pwErr.field}<p class="err" role="alert">{pwErr.msg}</p>{/if}
-					</div>
-				</section>
-				<div class="actions">
-					<Button type="submit">Change password</Button>
-					{#if pwMsg}<span class="ok" role="status">{pwMsg}</span>{/if}
+			<section>
+				<div class="about">
+					<h2>Password</h2>
+					<p>Changing it signs out all your other devices.</p>
 				</div>
-			</form>
+				<div class="controls">
+					<div class="row">
+						<Button type="button" onclick={() => { pwOpen = true; pwErr = null; }}>Change password</Button>
+						{#if pwMsg}<span class="ok" role="status">{pwMsg}</span>{/if}
+					</div>
+				</div>
+			</section>
 		{:else if tab === 'instance' && user.role === 'admin'}
 			<form onsubmit={saveInstance}>
 				<section>
@@ -208,31 +201,11 @@
 				</section>
 				<section>
 					<div class="about">
-						<h2>Signup</h2>
-						<p>How other people get an account. You can always create accounts yourself.</p>
-					</div>
-					<div class="controls">
-						<label class="choice">
-							<input type="radio" bind:group={inst.signupMode} value="invite" />
-							<span><strong>Invite-only</strong><br /><small>Invite by email or share an invite link.</small></span>
-						</label>
-						<label class="choice">
-							<input type="radio" bind:group={inst.signupMode} value="closed" />
-							<span><strong>Closed</strong><br /><small>Only you create accounts.</small></span>
-						</label>
-						{#if instErr?.field === 'signupMode'}<p class="err" role="alert">{instErr.msg}</p>{/if}
-					</div>
-				</section>
-				<section>
-					<div class="about">
 						<h2>Updates</h2>
 						<p>Only the version number is requested.</p>
 					</div>
 					<div class="controls">
-						<label class="choice">
-							<input type="checkbox" bind:checked={inst.updateCheck} />
-							<span><strong>Check GitHub for new releases</strong></span>
-						</label>
+						<Toggle bind:checked={inst.updateCheck} label="Update checks" description="Check GitHub for new releases." />
 						{#if instErr && !instErr.field}<p class="err" role="alert">{instErr.msg}</p>{/if}
 					</div>
 				</section>
@@ -244,6 +217,25 @@
 		{/if}
 	</div>
 {/key}
+
+<Modal open={pwOpen} title="Change password" onclose={() => (pwOpen = false)}>
+	<form id="pwform" onsubmit={changePassword}>
+		<Field label="Current password" error={pwErr?.field === 'current' ? pwErr.msg : ''}>
+			<input class="input" type="password" bind:value={current} autocomplete="current-password" required />
+		</Field>
+		<Field label="New password" hint="At least 10 characters." error={pwErr?.field === 'new' ? pwErr.msg : ''}>
+			<input class="input" type="password" bind:value={next} autocomplete="new-password" required />
+		</Field>
+		<Field label="Confirm new password" error={pwErr?.field === 'confirm' ? pwErr.msg : ''}>
+			<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
+		</Field>
+		{#if pwErr && !pwErr.field}<p class="err" role="alert">{pwErr.msg}</p>{/if}
+	</form>
+	{#snippet footer()}
+		<Button type="button" variant="secondary" onclick={() => (pwOpen = false)}>Cancel</Button>
+		<Button type="submit" form="pwform">Change password</Button>
+	{/snippet}
+</Modal>
 
 <style>
 	h1 {
@@ -318,24 +310,6 @@
 		color: var(--danger);
 		font-weight: 600;
 	}
-	.choice {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		padding: 0.8rem 0.9rem;
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		background: var(--card);
-		cursor: pointer;
-	}
-	.choice.off {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-	.choice small {
-		color: var(--muted);
-	}
-
 	@media (max-width: 800px) {
 		section {
 			grid-template-columns: 1fr;

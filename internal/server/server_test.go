@@ -71,7 +71,7 @@ func validSetup() map[string]any {
 		"username": "arne", "email": "arne@example.com", "displayName": "Arne",
 		"password": "correct horse battery", "gravatar": false,
 		"instanceName": "Home", "publicUrl": "https://dns.example.com/",
-		"signupMode": "invite", "updateCheck": false,
+		"updateCheck": false,
 	}
 }
 
@@ -226,18 +226,50 @@ func TestInstanceSettingsAdminOnly(t *testing.T) {
 	rec := do(t, h, "GET", "/api/settings/instance", nil, sess)
 	var got instanceSettings
 	json.Unmarshal(rec.Body.Bytes(), &got)
-	if rec.Code != 200 || got.Name != "Home" || got.SignupMode != "invite" {
+	if rec.Code != 200 || got.Name != "Home" {
 		t.Fatalf("get = %d %+v", rec.Code, got)
 	}
-	got.Name, got.SignupMode, got.UpdateCheck = "Lab", "closed", true
+	got.Name, got.UpdateCheck = "Lab", true
 	if rec := do(t, h, "PUT", "/api/settings/instance", got, sess); rec.Code != 200 {
 		t.Fatalf("put = %d %s", rec.Code, rec.Body)
 	}
-	got.SignupMode = "open"
+	got.PublicURL = "not a url"
 	if rec := do(t, h, "PUT", "/api/settings/instance", got, sess); rec.Code != 422 {
-		t.Fatalf("open signup accepted: %d", rec.Code)
+		t.Fatalf("bad URL accepted: %d", rec.Code)
 	}
 	if rec := do(t, h, "GET", "/api/settings/instance", nil); rec.Code != 401 {
 		t.Fatalf("anonymous = %d", rec.Code)
+	}
+}
+
+func TestUsernameRulesAreStrict(t *testing.T) {
+	for _, bad := range []string{"Arne", "arne-smith", "arne.smith", "ar", "arne smith", "arnë", strings.Repeat("a", 33)} {
+		h, gate := newTestServer(t)
+		rec := do(t, h, "POST", "/api/setup/verify", map[string]string{"code": gate.Code()})
+		body := validSetup()
+		body["username"] = bad
+		if rec := do(t, h, "POST", "/api/setup/complete", body, cookie(rec, setupCookie)); rec.Code != 422 {
+			t.Errorf("username %q accepted: %d", bad, rec.Code)
+		}
+	}
+	h, gate := newTestServer(t)
+	rec := do(t, h, "POST", "/api/setup/verify", map[string]string{"code": gate.Code()})
+	body := validSetup()
+	body["username"] = "arne_99"
+	if rec := do(t, h, "POST", "/api/setup/complete", body, cookie(rec, setupCookie)); rec.Code != 201 {
+		t.Errorf("valid username rejected: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestGravatarPreviewNeedsAuthAndValidEmail(t *testing.T) {
+	h, gate := newTestServer(t)
+	if rec := do(t, h, "GET", "/api/gravatar?email=a@example.com", nil); rec.Code != 401 {
+		t.Fatalf("anonymous preview = %d", rec.Code)
+	}
+	// A setup token (wizard) is enough; a bad address is rejected before any lookup.
+	rec := do(t, h, "POST", "/api/setup/verify", map[string]string{"code": gate.Code()})
+	setup := cookie(rec, setupCookie)
+	if rec := do(t, h, "GET", "/api/gravatar?email=not-an-email", nil, setup); rec.Code != 422 {
+		t.Fatalf("bad email = %d", rec.Code)
 	}
 }

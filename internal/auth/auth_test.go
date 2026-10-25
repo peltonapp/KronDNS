@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -64,5 +65,27 @@ func TestClosedGateRejectsEverything(t *testing.T) {
 	}
 	if _, ok := g.Verify("AAAA-AAAA"); ok {
 		t.Fatal("code accepted after Close")
+	}
+}
+
+func TestAnnounceBannerIsProminent(t *testing.T) {
+	var buf strings.Builder
+	g := NewSetupGate()
+	g.out = &buf
+	g.Announce("http://localhost:8080")
+	out := buf.String()
+	for _, want := range []string{"SETUP CODE: " + g.Code(), ">>>", "http://localhost:8080", "====="} {
+		if !strings.Contains(out, want) {
+			t.Errorf("banner missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "\n") < 10 {
+		t.Error("banner should have breathing room around it")
+	}
+	g.Close()
+	buf.Reset()
+	g.Announce("x")
+	if buf.Len() != 0 {
+		t.Error("a closed gate must not print a code")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -33,6 +34,18 @@ func main() {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+// webURL turns a listen address into something clickable.
+func webURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://" + addr
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 // healthcheck lets the distroless image probe itself (no curl in the image).
@@ -77,7 +90,7 @@ func run() error {
 	} else if n > 0 {
 		gate.Close()
 	} else {
-		gate.Announce()
+		gate.Announce(webURL(cfg.Addr))
 	}
 
 	eng := engine.New(st.DB, st.Q, box)

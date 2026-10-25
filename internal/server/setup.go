@@ -121,9 +121,6 @@ func (s *Server) validateSetup(req *setupRequest) error {
 		return err
 	}
 	req.PublicURL = u
-	if req.SignupMode != "invite" && req.SignupMode != "closed" {
-		return bad("signupMode", "choose invite-only or closed")
-	}
 	if m := req.SMTP; m != nil {
 		if m.Host == "" || m.Port < 1 || m.Port > 65535 {
 			return bad("smtp", "SMTP host and a valid port are required")
@@ -177,7 +174,6 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	settings := map[string]any{
 		"instance":   map[string]string{"name": req.InstanceName, "publicUrl": req.PublicURL},
-		"signup":     map[string]string{"mode": req.SignupMode},
 		"ip_sources": req.IPSources,
 		"updates":    map[string]bool{"check": req.UpdateCheck},
 	}

@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-var usernameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$`)
+var usernameRe = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
 
 type validationError struct{ field, msg string }
 
@@ -21,7 +21,7 @@ func bad(field, msg string) error { return validationError{field, msg} }
 
 func validUsername(s string) error {
 	if !usernameRe.MatchString(s) {
-		return bad("username", "3-32 characters: letters, digits, dot, dash, underscore")
+		return bad("username", "3-32 characters: a-z, 0-9 and _ only")
 	}
 	return nil
 }

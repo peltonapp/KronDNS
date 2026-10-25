@@ -6,6 +6,9 @@
 	import Card from '$lib/Card.svelte';
 	import Field from '$lib/Field.svelte';
 	import Loader from '$lib/Loader.svelte';
+	import Toggle from '$lib/Toggle.svelte';
+	import GravatarPreview from '$lib/GravatarPreview.svelte';
+	import { cleanUsername, formatSetupCode } from '$lib/format';
 	import Logo from '$lib/Logo.svelte';
 	import Welcome from '$lib/Welcome.svelte';
 
@@ -13,7 +16,7 @@
 
 	type StepId =
 		| 'code' | 'username' | 'displayName' | 'email' | 'password' | 'avatar'
-		| 'instanceName' | 'publicUrl' | 'signup' | 'smtp' | 'smtpServer' | 'smtpAuth' | 'smtpFrom'
+		| 'instanceName' | 'publicUrl' | 'smtp' | 'smtpServer' | 'smtpAuth' | 'smtpFrom'
 		| 'https' | 'stun' | 'updates' | 'review';
 
 	const titles: Record<StepId, string> = {
@@ -22,10 +25,9 @@
 		displayName: 'What should we call you?',
 		email: 'Your email',
 		password: 'Choose a password',
-		avatar: 'Profile picture',
+		avatar: 'Gravatar',
 		instanceName: 'Name this instance',
 		publicUrl: 'Public URL',
-		signup: 'Who can join?',
 		smtp: 'Send email?',
 		smtpServer: 'Mail server',
 		smtpAuth: 'Mail login',
@@ -38,7 +40,7 @@
 	// Which step owns which server-side field error.
 	const fieldStep: Record<string, StepId> = {
 		username: 'username', email: 'email', displayName: 'displayName', password: 'password',
-		gravatar: 'avatar', instanceName: 'instanceName', publicUrl: 'publicUrl', signupMode: 'signup',
+		gravatar: 'avatar', instanceName: 'instanceName', publicUrl: 'publicUrl',
 		smtp: 'smtpFrom', ipSources: 'https'
 	};
 
@@ -49,7 +51,7 @@
 	const steps = $derived.by(() => {
 		const s: StepId[] = ['code', 'username', 'displayName', 'email', 'password'];
 		if (email.trim()) s.push('avatar');
-		s.push('instanceName', 'publicUrl', 'signup', 'smtp');
+		s.push('instanceName', 'publicUrl', 'smtp');
 		if (useSmtp) s.push('smtpServer', 'smtpAuth', 'smtpFrom');
 		s.push('https', 'stun', 'updates', 'review');
 		return s;
@@ -71,7 +73,6 @@
 	let gravatar = $state(false);
 	let instanceName = $state('KronDNS');
 	let publicUrl = $state(typeof location === 'undefined' ? '' : location.origin);
-	let signupMode = $state<'invite' | 'closed'>('invite');
 	let smtp = $state({ host: '', port: 587, security: 'starttls', username: '', password: '', from: '' });
 	let stun = $state((data.defaults?.ipSources.stun ?? []).join('\n'));
 	let https = $state((data.defaults?.ipSources.https ?? []).join('\n'));
@@ -102,7 +103,7 @@
 	function localCheck(): boolean {
 		switch (step) {
 			case 'username':
-				return /^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$/.test(username) || fail('3-32 characters: letters, digits, dot, dash, underscore', 'username');
+				return /^[a-z0-9_]{3,32}$/.test(username) || fail('3-32 characters: a-z, 0-9 and _ only', 'username');
 			case 'email':
 				return !email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || fail('Enter a valid email address', 'email');
 			case 'password':
@@ -154,7 +155,7 @@
 			await api('/api/setup/complete', {
 				body: {
 					username, email: email.trim(), displayName, password, gravatar: gravatar && !!email.trim(),
-					instanceName, publicUrl, signupMode, updateCheck,
+					instanceName, publicUrl, updateCheck,
 					smtp: useSmtp ? { ...smtp, port: Number(smtp.port) } : null,
 					ipSources: { stun: lines(stun), https: lines(https) }
 				}
@@ -220,15 +221,15 @@
 							{#if step === 'code'}
 								<p class="lead">
 									Enter the code printed by the install script, or find it with
-									<code>docker compose logs krondns | grep "setup code"</code>.
+									<code>docker compose logs krondns | grep "SETUP CODE"</code>.
 								</p>
 								<Field label="Setup code" error={err('')}>
-									<input class="input mono code" bind:value={code} placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+									<input class="input mono code" value={code} oninput={(e) => { code = formatSetupCode(e.currentTarget.value); e.currentTarget.value = code; }} placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" />
 								</Field>
 							{:else if step === 'username'}
-								<p class="lead">You'll use this to sign in.</p>
+								<p class="lead">You'll use this to sign in. Lowercase letters, digits and underscores only.</p>
 								<Field label="Username" error={err('username')}>
-									<input class="input" bind:value={username} autocomplete="username" />
+									<input class="input mono" value={username} oninput={(e) => { username = cleanUsername(e.currentTarget.value); e.currentTarget.value = username; }} maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" />
 								</Field>
 							{:else if step === 'displayName'}
 								<p class="lead">Shown in the interface. Optional, we'll use your username otherwise.</p>
@@ -250,12 +251,10 @@
 							{:else if step === 'avatar'}
 								<p class="lead">
 									KronDNS fetches your Gravatar on the server and caches it, so your browser never contacts Gravatar.
-									They only see this server's IP and a hash of your email. Change it any time in settings.
+									They only see this server's IP and a hash of your email. You can change this in settings.
 								</p>
-								<label class="choice">
-									<input type="checkbox" bind:checked={gravatar} />
-									<span><strong>Use my Gravatar</strong></span>
-								</label>
+								<Toggle bind:checked={gravatar} label="Gravatar" />
+								{#if gravatar}<GravatarPreview {email} name={displayName || username} />{/if}
 							{:else if step === 'instanceName'}
 								<p class="lead">Shown in the interface and in emails.</p>
 								<Field label="Instance name" error={err('instanceName')}>
@@ -266,21 +265,9 @@
 								<Field label="Public URL" error={err('publicUrl')}>
 									<input class="input mono" bind:value={publicUrl} />
 								</Field>
-							{:else if step === 'signup'}
-								<label class="choice">
-									<input type="radio" bind:group={signupMode} value="invite" />
-									<span><strong>Invite-only</strong><br /><small>Send an invite by email, or copy the link and share it yourself.</small></span>
-								</label>
-								<label class="choice">
-									<input type="radio" bind:group={signupMode} value="closed" />
-									<span><strong>Closed</strong><br /><small>Nobody can sign up. You create every account.</small></span>
-								</label>
 							{:else if step === 'smtp'}
 								<p class="lead">Needed to email invites and password resets. Skip it and use invite links and admin-created accounts instead.</p>
-								<label class="choice">
-									<input type="checkbox" bind:checked={useSmtp} />
-									<span><strong>Set up email now</strong></span>
-								</label>
+								<Toggle bind:checked={useSmtp} label="Email" onText="Set up now" offText="Skip" />
 							{:else if step === 'smtpServer'}
 								<Field label="SMTP host" error={err('smtpServer')}>
 									<input class="input mono" bind:value={smtp.host} />
@@ -315,22 +302,18 @@
 								</Field>
 							{:else if step === 'updates'}
 								<p class="lead">Let KronDNS check GitHub for new releases? Only the version number is requested. Without it the update button stays disabled.</p>
-								<label class="choice">
-									<input type="checkbox" bind:checked={updateCheck} />
-									<span><strong>Check for updates</strong></span>
-								</label>
+								<Toggle bind:checked={updateCheck} label="Update checks" />
 							{:else if busy}
 								<Loader text="Setting up…" />
 							{:else}
 								<dl>
 									<dt>Admin</dt><dd>{displayName || username}{email ? ` · ${email}` : ''}</dd>
-									<dt>Picture</dt><dd>{gravatar ? 'Gravatar' : 'Initials'}</dd>
+									<dt>Gravatar</dt><dd>{gravatar ? 'Enabled' : 'Disabled'}</dd>
 									<dt>Instance</dt><dd>{instanceName}</dd>
 									<dt>URL</dt><dd class="mono">{publicUrl}</dd>
-									<dt>Signup</dt><dd>{signupMode === 'invite' ? 'Invite-only' : 'Closed'}</dd>
-									<dt>Email</dt><dd>{useSmtp ? smtp.host : 'Not set up'}</dd>
+																		<dt>Email</dt><dd>{useSmtp ? smtp.host : 'Not set up'}</dd>
 									<dt>IP sources</dt><dd>{lines(https).length} HTTPS · {lines(stun).length} STUN</dd>
-									<dt>Updates</dt><dd>{updateCheck ? 'Checked' : 'Not checked'}</dd>
+									<dt>Update checks</dt><dd>{updateCheck ? 'Enabled' : 'Disabled'}</dd>
 								</dl>
 								{#if error}<p class="err" role="alert">{error}</p>{/if}
 							{/if}
@@ -428,19 +411,6 @@
 		letter-spacing: 0.15em;
 		text-transform: uppercase;
 		text-align: center;
-	}
-	.choice {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		padding: 0.8rem 0.9rem;
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		background: var(--bg);
-		cursor: pointer;
-	}
-	.choice small {
-		color: var(--muted);
 	}
 	.two {
 		display: grid;

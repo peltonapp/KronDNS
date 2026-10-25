@@ -5,6 +5,7 @@
 	import Card from '$lib/Card.svelte';
 	import Field from '$lib/Field.svelte';
 	import Loader from '$lib/Loader.svelte';
+	import { confirmDialog } from '$lib/dialog.svelte';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconCopy from '@tabler/icons-svelte/icons/copy';
@@ -60,7 +61,7 @@
 	}
 
 	async function removeHost(h: Host) {
-		if (!confirm(`Delete host "${h.name}" and all its records and tokens? DNS records at your provider are not deleted.`)) return;
+		if (!(await confirmDialog({ title: `Delete "${h.name}"?`, message: 'Its records and tokens are removed from KronDNS. DNS records at your provider are not deleted.', confirmLabel: 'Delete', danger: true }))) return;
 		await api(`/api/hosts/${h.id}`, { method: 'DELETE' });
 		await load();
 	}
@@ -89,7 +90,7 @@
 	}
 
 	async function removeRecord(r: Rec) {
-		if (!confirm(`Stop managing ${r.name}? The record at your provider stays as it is.`)) return;
+		if (!(await confirmDialog({ title: `Stop managing ${r.name}?`, message: 'The record at your provider stays as it is.', confirmLabel: 'Stop managing', danger: true }))) return;
 		await api(`/api/records/${r.id}`, { method: 'DELETE' });
 		await load();
 	}
@@ -110,7 +111,7 @@
 		tokens[h.id] = await api<Token[]>(`/api/hosts/${h.id}/tokens`);
 	}
 	async function revoke(h: Host, t: Token) {
-		if (!confirm(`Revoke token ${t.prefix}? Devices using it stop updating immediately.`)) return;
+		if (!(await confirmDialog({ title: `Revoke token ${t.prefix}?`, message: 'Devices using it stop updating immediately.', confirmLabel: 'Revoke', danger: true }))) return;
 		await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
 		tokens[h.id] = await api<Token[]>(`/api/hosts/${h.id}/tokens`);
 	}

@@ -20,7 +20,6 @@ func (s *Server) requireAdmin(h func(http.ResponseWriter, *http.Request, db.User
 type instanceSettings struct {
 	Name        string `json:"name"`
 	PublicURL   string `json:"publicUrl"`
-	SignupMode  string `json:"signupMode"`
 	UpdateCheck bool   `json:"updateCheck"`
 }
 
@@ -35,12 +34,10 @@ func (s *Server) loadInstance(r *http.Request) (instanceSettings, error) {
 	}
 	var out instanceSettings
 	var inst struct{ Name, PublicUrl string }
-	var signup struct{ Mode string }
 	var upd struct{ Check bool }
 	json.Unmarshal([]byte(raw["instance"]), &inst)
-	json.Unmarshal([]byte(raw["signup"]), &signup)
 	json.Unmarshal([]byte(raw["updates"]), &upd)
-	out.Name, out.PublicURL, out.SignupMode, out.UpdateCheck = inst.Name, inst.PublicUrl, signup.Mode, upd.Check
+	out.Name, out.PublicURL, out.UpdateCheck = inst.Name, inst.PublicUrl, upd.Check
 	return out, nil
 }
 
@@ -68,10 +65,6 @@ func (s *Server) handlePutInstance(w http.ResponseWriter, r *http.Request, _ db.
 		return
 	}
 	req.PublicURL = u
-	if req.SignupMode != "invite" && req.SignupMode != "closed" {
-		fieldError(w, "signupMode", "choose invite-only or closed")
-		return
-	}
 	tx, err := s.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "database error")
@@ -81,7 +74,6 @@ func (s *Server) handlePutInstance(w http.ResponseWriter, r *http.Request, _ db.
 	q := s.Q.WithTx(tx)
 	for k, v := range map[string]any{
 		"instance": map[string]string{"name": req.Name, "publicUrl": req.PublicURL},
-		"signup":   map[string]string{"mode": req.SignupMode},
 		"updates":  map[string]bool{"check": req.UpdateCheck},
 	} {
 		b, _ := json.Marshal(v)

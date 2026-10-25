@@ -33,6 +33,7 @@ type Server struct {
 	loginIP    *auth.Limiter
 	setupIP    *auth.Limiter
 	pushIP     *auth.Limiter
+	previewIP  *auth.Limiter
 	avatarHTTP *http.Client
 }
 
@@ -46,6 +47,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 		loginIP:    auth.NewLimiter(30, 15*time.Minute),
 		setupIP:    auth.NewLimiter(10, 5*time.Minute),
 		pushIP:     auth.NewLimiter(20, 5*time.Minute),
+		previewIP:  auth.NewLimiter(30, time.Minute),
 		avatarHTTP: &http.Client{Timeout: 5 * time.Second},
 	}
 	mux := http.NewServeMux()
@@ -64,6 +66,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/profile/password", s.requireUser(s.handleChangePassword))
 	mux.HandleFunc("GET /api/settings/instance", s.requireAdmin(s.handleGetInstance))
 	mux.HandleFunc("PUT /api/settings/instance", s.requireAdmin(s.handlePutInstance))
+	mux.HandleFunc("GET /api/gravatar", s.handleGravatarPreview)
 	mux.HandleFunc("GET /api/avatar/{id}", s.requireUser(s.handleAvatar))
 
 	mux.HandleFunc("GET /api/providers/kinds", s.requireUser(s.handleProviderKinds))
