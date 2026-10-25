@@ -1,15 +1,12 @@
 <script lang="ts">
 	// "Record K": a K built from stacked rounded bars, like rows of a zone file.
-	// Below 28px the compact 5-row variant keeps the bars legible (favicon, tabs).
 	let {
 		size = 48,
 		animated = false,
 		label = 'KronDNS'
 	}: { size?: number; animated?: boolean; label?: string } = $props();
 
-	const full = { rows: 7, h: 8, step: 12, y0: 10, right: [72, 62, 52, 42, 52, 62, 72] };
-	const compact = { rows: 5, h: 12, step: 18, y0: 8, right: [70, 54, 40, 54, 70] };
-	const g = $derived(size < 28 ? compact : full);
+	const g = { rows: 7, h: 8, step: 12, y0: 10, right: [72, 62, 52, 42, 52, 62, 72] };
 </script>
 
 <svg

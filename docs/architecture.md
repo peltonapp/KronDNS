@@ -100,4 +100,4 @@ users ─┬─< sessions
 
 ## UI rules
 
-Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that collapses on press, neutral shadows only. No glow, no blue-to-purple gradients. Fonts are self-hosted via `@fontsource` (bundled by Vite, no CDN). The Record K logo has a full 7-row and a compact 5-row variant (below 28 px) and animates as the loader. Errors: SPA routes use `+error.svelte`; the Go server renders a self-contained HTML page (or JSON for `/api/` and non-browser clients) and turns panics into the 500 page.
+Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that collapses on press, neutral shadows only. No glow, no blue-to-purple gradients. Fonts are self-hosted via `@fontsource` (bundled by Vite, no CDN). The Record K logo is always the 7-row version, at every size, and animates as the loader. Errors: SPA routes use `+error.svelte`; the Go server renders a self-contained HTML page (or JSON for `/api/` and non-browser clients) and turns panics into the 500 page.
