@@ -13,6 +13,7 @@ webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily ba
 pagination and bulk actions.
 
 ### Added
+- Passkeys: sign in with a fingerprint, face, device PIN or security key, with no username or password.
 - Two-factor sign-in with an authenticator app (TOTP), with recovery codes; `krondns users reset-2fa`.
 - Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
 

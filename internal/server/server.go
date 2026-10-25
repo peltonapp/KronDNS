@@ -46,17 +46,18 @@ type Deps struct {
 
 type Server struct {
 	Deps
-	loginPair *auth.Limiter
-	loginIP   *auth.Limiter
-	setupIP   *auth.Limiter
-	pushIP    *auth.Limiter
-	previewIP *auth.Limiter
-	inviteIP  *auth.Limiter
-	triggerRL *auth.Limiter
-	checkRL   *auth.Limiter
-	secRL     *auth.Limiter // password re-checks before security changes
-	tickets   *ticketStore
-	updateMu  sync.Mutex
+	loginPair  *auth.Limiter
+	loginIP    *auth.Limiter
+	setupIP    *auth.Limiter
+	pushIP     *auth.Limiter
+	previewIP  *auth.Limiter
+	inviteIP   *auth.Limiter
+	triggerRL  *auth.Limiter
+	checkRL    *auth.Limiter
+	secRL      *auth.Limiter // password re-checks before security changes
+	tickets    *ticketStore
+	ceremonies *ceremonies
+	updateMu   sync.Mutex
 	// updaterClient has no timeout: an update takes minutes, and the request context ends it.
 	updaterClient *http.Client
 	dc            detectCache
@@ -87,6 +88,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 		checkRL:       auth.NewLimiter(1, 10*time.Second),
 		secRL:         auth.NewLimiter(5, 15*time.Minute),
 		tickets:       newTicketStore(),
+		ceremonies:    newCeremonies(),
 		updaterClient: &http.Client{},
 		avatarHTTP:    &http.Client{Timeout: 5 * time.Second},
 	}
@@ -101,6 +103,8 @@ func New(spa fs.FS, d Deps) http.Handler {
 
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/login/2fa", s.handleLogin2FA)
+	mux.HandleFunc("POST /api/auth/passkey/begin", s.handlePasskeyLoginBegin)
+	mux.HandleFunc("POST /api/auth/passkey/finish", s.handlePasskeyLoginFinish)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.handleMe))
 	mux.HandleFunc("GET /api/settings/ip-sources", s.requireAdmin(s.handleGetIPSources))
@@ -146,6 +150,10 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/profile", s.requireUser(s.handleUpdateProfile))
 	mux.HandleFunc("PUT /api/profile/theme", s.requireUser(s.handleSetTheme))
 	mux.HandleFunc("POST /api/profile/password", s.requireUser(s.handleChangePassword))
+	mux.HandleFunc("GET /api/profile/passkeys", s.requireUser(s.handleListPasskeys))
+	mux.HandleFunc("POST /api/profile/passkeys/begin", s.requireUser(s.handlePasskeyBegin))
+	mux.HandleFunc("POST /api/profile/passkeys/finish", s.requireUser(s.handlePasskeyFinish))
+	mux.HandleFunc("POST /api/profile/passkeys/{id}/remove", s.requireUser(s.handleRemovePasskey))
 	mux.HandleFunc("GET /api/profile/totp", s.requireUser(s.handleTOTPStatus))
 	mux.HandleFunc("POST /api/profile/totp/setup", s.requireUser(s.handleTOTPSetup))
 	mux.HandleFunc("POST /api/profile/totp/enable", s.requireUser(s.handleTOTPEnable))

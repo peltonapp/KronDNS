@@ -6,6 +6,8 @@
 	import Card from '#lib/Card.svelte';
 	import Field from '#lib/Field.svelte';
 	import Logo from '#lib/Logo.svelte';
+	import { passkeysSupported, signInWithPasskey } from '#lib/webauthn';
+	import IconKey from '@tabler/icons-svelte/icons/key';
 
 	let login = $state('');
 	let password = $state('');
@@ -50,6 +52,19 @@
 		}
 	}
 
+	async function withPasskey() {
+		busy = true;
+		error = '';
+		try {
+			await signInWithPasskey();
+			await done();
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Could not use the passkey';
+		} finally {
+			busy = false;
+		}
+	}
+
 	function back() {
 		ticket = '';
 		code = '';
@@ -69,6 +84,10 @@
 					<PasswordInput bind:value={password} autocomplete="current-password" required />
 				</Field>
 				<Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+				{#if passkeysSupported()}
+					<div class="or"><span>or</span></div>
+					<Button type="button" variant="secondary" onclick={withPasskey} disabled={busy}><IconKey size={18} /> Sign in with a passkey</Button>
+				{/if}
 			</form>
 		{:else}
 			<form onsubmit={second}>
@@ -111,6 +130,20 @@
 	.lead {
 		margin: 0;
 		color: var(--muted);
+	}
+	.or {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.or::before,
+	.or::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--border);
 	}
 	.row {
 		display: flex;

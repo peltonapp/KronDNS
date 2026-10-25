@@ -110,6 +110,16 @@ type NotificationPref struct {
 	UpdatedAt  string
 }
 
+type Passkey struct {
+	ID             int64
+	UserID         int64
+	CredentialID   []byte
+	Name           string
+	CredentialJson string
+	CreatedAt      string
+	LastUsedAt     sql.NullString
+}
+
 type Provider struct {
 	ID             int64
 	UserID         int64
@@ -178,4 +188,9 @@ type UserTotp struct {
 	EnabledAt sql.NullString
 	LastStep  int64
 	CreatedAt string
+}
+
+type UserWebauthn struct {
+	UserID int64
+	Handle []byte
 }

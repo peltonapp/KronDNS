@@ -15,6 +15,7 @@
 	import Modal from '#lib/Modal.svelte';
 	import PasswordMeter from '#lib/PasswordMeter.svelte';
 	import TwoFactor from '#lib/settings/TwoFactor.svelte';
+	import Passkeys from '#lib/settings/Passkeys.svelte';
 
 	let { user }: { user: User } = $props();
 
@@ -103,6 +104,7 @@
 			<Status text={pwMsg} />
 		</div>
 	</section>
+	<Passkeys />
 	<TwoFactor />
 	<section>
 		<div class="about">
