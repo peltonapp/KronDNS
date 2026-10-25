@@ -58,7 +58,7 @@ func (s *Server) handleCreateRecord(w http.ResponseWriter, r *http.Request, u db
 	if req.TTL == 0 {
 		req.TTL = 120
 	}
-	host, ok := s.ownHost(w, r, u, req.HostID)
+	host, _, ok := s.needHost(w, r, u, req.HostID, roleOwner)
 	if !ok {
 		return
 	}

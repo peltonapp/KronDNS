@@ -198,18 +198,18 @@ func TestAlertStateSurvivesARestart(t *testing.T) {
 	again := New(e.st.Q, func(context.Context) string { return "Home" }, EmailChannel{Mail: e.mail})
 	again.now = func() time.Time { return e.now.Add(time.Hour) }
 	again.Restore(ctx)
-	again.handle(ctx, Event{e.uid, "job.failed", fail})
+	again.handle(ctx, Event{UserID: e.uid, Kind: "job.failed", Payload: fail})
 	again.FlushNow(ctx)
 	if e.mail.count() != 1 {
 		t.Fatalf("the same failure must not be alerted twice across a restart: %d mails", e.mail.count())
 	}
 
 	// Once it works again, the next failure is news, restart or not.
-	again.handle(ctx, Event{e.uid, "record.updated", map[string]any{"name": "home.example.com", "type": "A"}})
+	again.handle(ctx, Event{UserID: e.uid, Kind: "record.updated", Payload: map[string]any{"name": "home.example.com", "type": "A"}})
 	third := New(e.st.Q, func(context.Context) string { return "Home" }, EmailChannel{Mail: e.mail})
 	third.now = again.now
 	third.Restore(ctx)
-	third.handle(ctx, Event{e.uid, "job.failed", fail})
+	third.handle(ctx, Event{UserID: e.uid, Kind: "job.failed", Payload: fail})
 	third.FlushNow(ctx)
 	if e.mail.count() != 2 {
 		t.Fatalf("a failure after recovery is new: %d mails", e.mail.count())
@@ -219,7 +219,7 @@ func TestAlertStateSurvivesARestart(t *testing.T) {
 	late := New(e.st.Q, func(context.Context) string { return "Home" }, EmailChannel{Mail: e.mail})
 	late.now = func() time.Time { return e.now.Add(40 * 24 * time.Hour) }
 	late.Restore(ctx)
-	late.handle(ctx, Event{e.uid, "job.failed", fail})
+	late.handle(ctx, Event{UserID: e.uid, Kind: "job.failed", Payload: fail})
 	late.FlushNow(ctx)
 	if e.mail.count() != 3 {
 		t.Fatalf("after the quiet period: %d mails", e.mail.count())
@@ -227,3 +227,45 @@ func TestAlertStateSurvivesARestart(t *testing.T) {
 }
 
 func parseAddr(s string) (netip.Addr, error) { return netip.ParseAddr(s) }
+
+func TestEditorsGetTheAlertsOfSharedHostsAndViewersDoNot(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	mk := func(name string) int64 {
+		u, err := e.st.Q.CreateUser(ctx, db.CreateUserParams{Username: name, Email: nullStr(name + "@example.com"), DisplayName: name, PasswordHash: "x", Role: "user", AvatarSource: "initials"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Save(ctx, e.st.Q, u.ID, Prefs{OnFailed: true, Email: true, FlapCount: 3, FlapHours: 24}); err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	carl, bob := mk("carl"), mk("bob")
+	h, err := e.st.Q.CreateHost(ctx, db.CreateHostParams{UserID: e.uid, Name: "home.example.com", Mode: "push"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.st.Q.SetMember(ctx, db.SetMemberParams{HostID: h.ID, UserID: carl, Role: "editor"})
+	e.st.Q.SetMember(ctx, db.SetMemberParams{HostID: h.ID, UserID: bob, Role: "viewer"})
+	e.prefs(t, Prefs{OnFailed: true, Email: true, FlapCount: 3, FlapHours: 24})
+
+	e.feed("job.failed", map[string]any{"name": "home.example.com", "type": "A", "error": "boom", "hostId": h.ID})
+	e.n.FlushNow(ctx)
+	var to []string
+	for _, m := range e.mail.sent {
+		to = append(to, m.To)
+	}
+	if len(to) != 2 || !(contains(to, "arne@example.com") && contains(to, "carl@example.com")) {
+		t.Fatalf("alerts went to %v, want the owner and the editor, not the viewer", to)
+	}
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

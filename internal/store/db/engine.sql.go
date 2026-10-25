@@ -479,17 +479,23 @@ func (q *Queries) GetRecord(ctx context.Context, id int64) (Record, error) {
 }
 
 const insertEvent = `-- name: InsertEvent :one
-INSERT INTO events (user_id, kind, payload) VALUES (?, ?, ?) RETURNING id
+INSERT INTO events (user_id, host_id, kind, payload) VALUES (?, ?, ?, ?) RETURNING id
 `
 
 type InsertEventParams struct {
 	UserID  sql.NullInt64
+	HostID  sql.NullInt64
 	Kind    string
 	Payload string
 }
 
 func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertEvent, arg.UserID, arg.Kind, arg.Payload)
+	row := q.db.QueryRowContext(ctx, insertEvent,
+		arg.UserID,
+		arg.HostID,
+		arg.Kind,
+		arg.Payload,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -635,7 +641,7 @@ func (q *Queries) ListEnabledRecordsForHost(ctx context.Context, arg ListEnabled
 }
 
 const listEventsAfter = `-- name: ListEventsAfter :many
-SELECT id, user_id, kind, payload, created_at FROM events WHERE id > ?1 AND (user_id IS NULL OR user_id = ?2)
+SELECT id, user_id, kind, payload, created_at, host_id FROM events WHERE id > ?1 AND (user_id IS NULL OR user_id = ?2)
 ORDER BY id LIMIT 200
 `
 
@@ -659,6 +665,7 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 			&i.Kind,
 			&i.Payload,
 			&i.CreatedAt,
+			&i.HostID,
 		); err != nil {
 			return nil, err
 		}
@@ -781,7 +788,7 @@ func (q *Queries) ListProviders(ctx context.Context, userID int64) ([]Provider, 
 }
 
 const listRecentEvents = `-- name: ListRecentEvents :many
-SELECT id, user_id, kind, payload, created_at FROM events WHERE user_id = ? ORDER BY id DESC LIMIT ?
+SELECT id, user_id, kind, payload, created_at, host_id FROM events WHERE user_id = ? ORDER BY id DESC LIMIT ?
 `
 
 type ListRecentEventsParams struct {
@@ -804,6 +811,7 @@ func (q *Queries) ListRecentEvents(ctx context.Context, arg ListRecentEventsPara
 			&i.Kind,
 			&i.Payload,
 			&i.CreatedAt,
+			&i.HostID,
 		); err != nil {
 			return nil, err
 		}

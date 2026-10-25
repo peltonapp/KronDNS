@@ -80,18 +80,20 @@ func publishable(ip netip.Addr) bool {
 		!ip.IsMulticast() && !ip.IsInterfaceLocalMulticast()
 }
 
-func (e *Engine) event(ctx context.Context, q *db.Queries, userID int64, kind string, payload any) {
+// event records something that happened to a host, for its owner and for everyone it is
+// shared with (they find it through events.host_id), and tells the alert hook.
+func (e *Engine) event(ctx context.Context, q *db.Queries, host db.Host, kind string, payload map[string]any) {
+	payload["hostId"] = host.ID
 	b, _ := json.Marshal(payload)
 	if _, err := q.InsertEvent(ctx, db.InsertEventParams{
-		UserID: sql.NullInt64{Int64: userID, Valid: true}, Kind: kind, Payload: string(b),
+		UserID: sql.NullInt64{Int64: host.UserID, Valid: true}, HostID: sql.NullInt64{Int64: host.ID, Valid: true},
+		Kind: kind, Payload: string(b),
 	}); err != nil {
 		slog.Error("insert event", "kind", kind, "err", err)
 		return
 	}
 	if e.OnEvent != nil {
-		if m, ok := payload.(map[string]any); ok {
-			e.OnEvent(userID, kind, m)
-		}
+		e.OnEvent(host.UserID, kind, payload)
 	}
 }
 
@@ -145,7 +147,7 @@ func (e *Engine) ReportIP(ctx context.Context, hostID int64, ip netip.Addr, sour
 			return false, err
 		}
 	}
-	e.event(ctx, q, host.UserID, "ip.changed", map[string]any{"host": host.Name, "ip": ip.String(), "old": current, "family": family, "source": source})
+	e.event(ctx, q, host, "ip.changed", map[string]any{"host": host.Name, "ip": ip.String(), "old": current, "family": family, "source": source})
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
@@ -327,7 +329,7 @@ func (e *Engine) processOne(ctx context.Context) (bool, error) {
 		if n == 0 { // the desired value changed while we were working
 			return true, e.Q.RequeueJob(ctx, db.RequeueJobParams{RunAfter: e.stamp(e.now()), ID: job.ID})
 		}
-		e.event(ctx, e.Q, host.UserID, "record.updated", map[string]any{"name": rec.Name, "type": rec.Type, "value": job.Desired})
+		e.event(ctx, e.Q, host, "record.updated", map[string]any{"name": rec.Name, "type": rec.Type, "value": job.Desired})
 		return true, nil
 	}
 
@@ -339,7 +341,7 @@ func (e *Engine) processOne(ctx context.Context) (bool, error) {
 		return true, e.Q.RequeueJob(ctx, db.RequeueJobParams{RunAfter: e.stamp(next), LastError: msg, ID: job.ID})
 	}
 	e.Q.SetRecordStatus(ctx, db.SetRecordStatusParams{Status: "error", LastError: msg, ID: rec.ID})
-	e.event(ctx, e.Q, host.UserID, "job.failed", map[string]any{"name": rec.Name, "type": rec.Type, "error": runErr.Error()})
+	e.event(ctx, e.Q, host, "job.failed", map[string]any{"name": rec.Name, "type": rec.Type, "error": runErr.Error()})
 	return true, e.Q.FailJob(ctx, db.FailJobParams{LastError: msg, ID: job.ID})
 }
 

@@ -34,17 +34,6 @@ func toHostJSON(h db.Host) hostJSON {
 	return hostJSON{h.ID, h.Name, h.Mode, h.Ipv4.String, h.Ipv6.String, h.UpdatedAt.String}
 }
 
-// ownHost loads a host and enforces ownership; a miss is a 404 either way so
-// ids of other users' hosts are not revealed.
-func (s *Server) ownHost(w http.ResponseWriter, r *http.Request, u db.User, id int64) (db.Host, bool) {
-	h, err := s.Q.GetHost(r.Context(), id)
-	if err != nil || h.UserID != u.ID {
-		apiError(w, http.StatusNotFound, "not found")
-		return db.Host{}, false
-	}
-	return h, true
-}
-
 // providerAdapter decrypts a stored credential and builds its adapter.
 func (s *Server) providerAdapter(p db.Provider) (provider.Updater, error) {
 	plain, err := s.Box.Open(p.CredentialsEnc, "provider:"+p.Kind)
@@ -193,7 +182,11 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request, u db.U
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
-	if n, _ := s.Q.DeleteHost(r.Context(), db.DeleteHostParams{ID: id, UserID: u.ID}); n == 0 {
+	h, _, ok := s.needHost(w, r, u, id, roleOwner)
+	if !ok {
+		return
+	}
+	if n, _ := s.Q.DeleteHost(r.Context(), db.DeleteHostParams{ID: h.ID, UserID: h.UserID}); n == 0 {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}

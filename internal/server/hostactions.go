@@ -4,52 +4,16 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/store/db"
 )
 
-// userHosts returns the signed-in user's hosts, restricted to ids when given. Ids that
-// are not theirs are simply not returned, so nothing can be learned about other users.
+// userHosts returns the hosts the signed-in user may update (their own and those shared
+// with them as editor), restricted to ids when given. Ids they may not touch are simply not
+// returned, so nothing can be learned about other people's hosts.
 func (s *Server) userHosts(ctx context.Context, u db.User, ids []int64) ([]db.Host, error) {
-	if len(ids) == 0 {
-		return s.Q.ListHosts(ctx, u.ID)
-	}
-	ph := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+1)
-	args = append(args, u.ID)
-	for i, id := range ids {
-		ph[i] = "?"
-		args = append(args, id)
-	}
-	rows, err := s.DB.QueryContext(ctx, "SELECT id FROM hosts WHERE user_id = ? AND id IN ("+strings.Join(ph, ",")+") ORDER BY name", args...)
-	if err != nil {
-		return nil, err
-	}
-	// The database has a single connection: read every id before asking for the hosts.
-	var found []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		found = append(found, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out := make([]db.Host, 0, len(found))
-	for _, id := range found {
-		h, err := s.Q.GetHost(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, h)
-	}
-	return out, nil
+	return s.editableHosts(ctx, u, ids)
 }
 
 // limitedAction allows one "do it now" action per user every few seconds.

@@ -5,10 +5,25 @@
 	import Card from '#lib/Card.svelte';
 	import Check from '#lib/Check.svelte';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
+	import IconUsers from '@tabler/icons-svelte/icons/users';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 
 	export interface Rec { id: number; providerId: number; provider: string; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
-	export interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string; records: Rec[] }
+	export interface Host {
+		id: number;
+		name: string;
+		mode: 'detect' | 'push';
+		ipv4?: string;
+		ipv6?: string;
+		updatedAt?: string;
+		/** What the signed-in account may do: look (viewer), also update and manage tokens (editor), everything (owner). */
+		role: 'owner' | 'editor' | 'viewer';
+		/** Who owns it, when it is shared with the signed-in account. */
+		owner?: string;
+		/** With how many other accounts the owner shares it. */
+		shared?: number;
+		records: Rec[];
+	}
 
 	let {
 		host: h,
@@ -17,7 +32,8 @@
 		oncheck,
 		onupdate,
 		ondelete,
-		ontokens
+		ontokens,
+		onshare
 	}: {
 		host: Host;
 		selected: boolean;
@@ -26,7 +42,10 @@
 		onupdate: () => void;
 		ondelete: () => void;
 		ontokens: () => void;
+		onshare: () => void;
 	} = $props();
+
+	const canEdit = $derived(h.role !== 'viewer');
 
 	const tone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' ? 'bad' : 'warn');
 </script>
@@ -38,11 +57,15 @@
 				<Check label="Select {h.name}" checked={selected} onclick={(e) => oncheck(e.shiftKey)} />
 				<h2 class="mono">{h.name}</h2>
 				<Badge>{h.mode === 'detect' ? 'auto-detect' : 'push'}</Badge>
+				{#if h.role !== 'owner'}<Badge tone="warn">{h.role} · shared by {h.owner}</Badge>{/if}
 			</div>
 			<div class="actions">
-				{#if h.mode === 'push'}<Button variant="secondary" onclick={ontokens}>Tokens</Button>{/if}
-				<button class="icon" aria-label="Update {h.name} now" title="Update now" disabled={busy} onclick={onupdate}><IconRefresh size={20} /></button>
-				<button class="icon" aria-label="Delete {h.name}" onclick={ondelete}><IconTrash size={20} /></button>
+				{#if h.mode === 'push' && canEdit}<Button variant="secondary" onclick={ontokens}>Tokens</Button>{/if}
+				<button class="icon" aria-label="{h.role === 'owner' ? 'Share' : 'Who can see'} {h.name}" title={h.role === 'owner' ? 'Share' : 'Who can see this'} onclick={onshare}>
+					<IconUsers size={20} />{#if h.shared}<span class="n">{h.shared}</span>{/if}
+				</button>
+				{#if canEdit}<button class="icon" aria-label="Update {h.name} now" title="Update now" disabled={busy} onclick={onupdate}><IconRefresh size={20} /></button>{/if}
+				{#if h.role === 'owner'}<button class="icon" aria-label="Delete {h.name}" onclick={ondelete}><IconTrash size={20} /></button>{/if}
 			</div>
 		</div>
 		<ul class="recs">
@@ -135,8 +158,14 @@
 		color: var(--muted);
 		overflow-wrap: anywhere;
 	}
+	.n {
+		margin-left: 0.2rem;
+		font-size: 0.8rem;
+		font-weight: 700;
+	}
 	.icon {
-		display: grid;
+		display: inline-flex;
+		align-items: center;
 		place-items: center;
 		padding: 0.45rem;
 		border: 0;

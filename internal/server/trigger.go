@@ -165,7 +165,7 @@ func (s *Server) handleTrigger(w http.ResponseWriter, r *http.Request) {
 			want[n] = true
 		}
 	}
-	all, err := s.Q.ListHosts(r.Context(), user.ID)
+	all, err := s.editableHosts(r.Context(), user, nil)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "database error")
 		return

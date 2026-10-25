@@ -60,15 +60,16 @@ func (c EmailChannel) Deliver(ctx context.Context, to Recipient, m Message) erro
 
 // Event is what the engine reports.
 type Event struct {
-	UserID  int64
+	UserID  int64 // who it is for: the host's owner as reported, then each editor in turn
 	Kind    string
 	Payload map[string]any
+	Owner   int64 // the host's owner, who the events are recorded under
 }
 
 type pending struct {
 	failed  []string
 	changes []string
-	flaps   map[string]bool // hosts to check against the flap threshold
+	flaps   map[string]int64 // hosts to check against the flap threshold, with the owner their events are recorded under
 	first   time.Time
 }
 
@@ -114,7 +115,7 @@ func (n *Notifier) Publish(userID int64, kind string, payload map[string]any) {
 		return
 	}
 	select {
-	case n.in <- Event{userID, kind, payload}:
+	case n.in <- Event{UserID: userID, Kind: kind, Payload: payload}:
 	default:
 		slog.Warn("alert queue full, event dropped", "kind", kind)
 	}
@@ -142,7 +143,33 @@ func (n *Notifier) Run(ctx context.Context) {
 
 func str(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 
+// handle gives an event to everyone it concerns: the host's owner and the people the host
+// is shared with as editor. Each follows their own settings.
 func (n *Notifier) handle(ctx context.Context, ev Event) {
+	ev.Owner = ev.UserID
+	recipients := []int64{ev.UserID}
+	if hid, ok := hostIDOf(ev.Payload); ok {
+		if editors, err := n.Q.ListEditorIDs(ctx, hid); err == nil {
+			recipients = append(recipients, editors...)
+		}
+	}
+	for _, id := range recipients {
+		ev.UserID = id
+		n.handleFor(ctx, ev)
+	}
+}
+
+func hostIDOf(m map[string]any) (int64, bool) {
+	switch v := m["hostId"].(type) {
+	case int64:
+		return v, true
+	case float64:
+		return int64(v), true
+	}
+	return 0, false
+}
+
+func (n *Notifier) handleFor(ctx context.Context, ev Event) {
 	prefs, err := Load(ctx, n.Q, ev.UserID)
 	if err != nil {
 		slog.Error("alerts: load preferences", "err", err)
@@ -179,7 +206,7 @@ func (n *Notifier) handle(ctx context.Context, ev Event) {
 			p.changes = append(p.changes, fmt.Sprintf("%s: %s -> %s", host, old, str(ev.Payload, "ip")))
 		}
 		if prefs.OnFlap {
-			p.flaps[host] = true
+			p.flaps[host] = ev.Owner
 		}
 	}
 }
@@ -187,7 +214,7 @@ func (n *Notifier) handle(ctx context.Context, ev Event) {
 func (n *Notifier) get(userID int64) *pending {
 	p := n.pend[userID]
 	if p == nil {
-		p = &pending{flaps: map[string]bool{}, first: n.now()}
+		p = &pending{flaps: map[string]int64{}, first: n.now()}
 		n.pend[userID] = p
 	}
 	return p
@@ -237,7 +264,7 @@ func (n *Notifier) send(ctx context.Context, userID int64, p *pending) {
 	sort.Strings(hosts)
 	since := n.now().Add(-time.Duration(prefs.FlapHours) * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
 	for _, h := range hosts {
-		cnt, err := n.Q.CountIPChanges(ctx, db.CountIPChangesParams{UserID: sql.NullInt64{Int64: userID, Valid: true}, CreatedAt: since, Payload: h})
+		cnt, err := n.Q.CountIPChanges(ctx, db.CountIPChangesParams{UserID: sql.NullInt64{Int64: p.flaps[h], Valid: true}, CreatedAt: since, Payload: h})
 		if err != nil || int(cnt) < prefs.FlapCount {
 			continue
 		}

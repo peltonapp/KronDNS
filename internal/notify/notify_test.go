@@ -65,7 +65,7 @@ func (e *env) prefs(t *testing.T, p Prefs) {
 
 // feed handles an event synchronously, as Run would, then sends what is pending.
 func (e *env) feed(kind string, payload map[string]any) {
-	e.n.handle(context.Background(), Event{e.uid, kind, payload})
+	e.n.handle(context.Background(), Event{UserID: e.uid, Kind: kind, Payload: payload})
 }
 
 func (e *env) recordChange(t *testing.T, host, old, ip string, at time.Time) {

@@ -10,6 +10,7 @@
 	import AddHostModal from '#lib/hosts/AddHostModal.svelte';
 	import HostCard, { type Host } from '#lib/hosts/HostCard.svelte';
 	import TokensModal from '#lib/hosts/TokensModal.svelte';
+	import ShareModal from '#lib/hosts/ShareModal.svelte';
 	import EmptyState from '#lib/EmptyState.svelte';
 	import Loader from '#lib/Loader.svelte';
 	import SortSelect from '#lib/SortSelect.svelte';
@@ -53,7 +54,8 @@
 		{ key: 'mode', values: ['detect', 'push'], text: 'How the address is found' },
 		{ key: 'status', values: ['ok', 'pending', 'error', 'drifted'], text: 'A record is in this state' },
 		{ key: 'type', values: ['a', 'aaaa'], text: 'Has an A or AAAA record' },
-		{ key: 'provider', values: [], text: 'Provider or credential name, e.g. provider:cloudflare' }
+		{ key: 'provider', values: [], text: 'Provider or credential name, e.g. provider:cloudflare' },
+		{ key: 'role', values: ['owner', 'editor', 'viewer'], text: 'What you may do with it' }
 	];
 
 	// --- update now / recheck IP -------------------------------------------
@@ -117,7 +119,7 @@
 			for (let i = 0; i < ids.length; i += 1000) { // a very large selection goes in pieces
 				deleted += (await api<{ deleted: number }>('/api/hosts/bulk-delete', { body: { ids: ids.slice(i, i + 1000) } })).deleted;
 			}
-			act = { text: `${plural(deleted, 'host')} deleted.`, tone: 'ok' };
+			act = { text: `${plural(deleted, 'host')} deleted.${deleted < ids.length ? ' The others are shared with you; only their owner can delete them.' : ''}`, tone: 'ok' };
 			await list.afterRemoval();
 		} catch (x) {
 			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
@@ -128,6 +130,8 @@
 
 	let addOpen = $state(false);
 	let tokHost = $state<Host | null>(null);
+	let shareHost = $state<Host | null>(null);
+	let { data } = $props();
 
 	async function removeHost(h: Host) {
 		const ok = await confirmDialog({
@@ -180,6 +184,7 @@
 			onupdate={() => updateNow([h.id])}
 			ondelete={() => removeHost(h)}
 			ontokens={() => (tokHost = h)}
+			onshare={() => (shareHost = h)}
 		/>
 	{/each}
 </div>
@@ -191,6 +196,7 @@
 
 <AddHostModal open={addOpen} {kinds} onclose={() => (addOpen = false)} onadded={async () => void (await list.load())} />
 <TokensModal host={tokHost} onclose={() => (tokHost = null)} />
+<ShareModal host={shareHost} me={data.user?.id ?? 0} onclose={() => (shareHost = null)} onchanged={async () => void (await list.load())} />
 
 <style>
 	.tools {

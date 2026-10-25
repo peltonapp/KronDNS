@@ -115,7 +115,7 @@ WHERE id = ?;
 INSERT INTO ip_history (host_id, family, ip, source) VALUES (?, ?, ?, ?);
 
 -- name: InsertEvent :one
-INSERT INTO events (user_id, kind, payload) VALUES (?, ?, ?) RETURNING id;
+INSERT INTO events (user_id, host_id, kind, payload) VALUES (?, ?, ?, ?) RETURNING id;
 
 -- name: ListEventsAfter :many
 SELECT * FROM events WHERE id > sqlc.arg(after) AND (user_id IS NULL OR user_id = sqlc.arg(user_id))

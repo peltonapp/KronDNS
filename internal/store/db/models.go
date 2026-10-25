@@ -24,6 +24,19 @@ type ApiToken struct {
 	RevokedAt  sql.NullString
 }
 
+type AuditLog struct {
+	ID         int64
+	At         string
+	ActorID    sql.NullInt64
+	Actor      string
+	Action     string
+	TargetType string
+	Target     string
+	HostID     sql.NullInt64
+	Detail     string
+	Ip         string
+}
+
 type AvatarCache struct {
 	UserID      int64
 	Data        []byte
@@ -46,6 +59,7 @@ type Event struct {
 	Kind      string
 	Payload   string
 	CreatedAt string
+	HostID    sql.NullInt64
 }
 
 type Host struct {
@@ -56,6 +70,14 @@ type Host struct {
 	Ipv4      sql.NullString
 	Ipv6      sql.NullString
 	UpdatedAt sql.NullString
+	CreatedAt string
+}
+
+type HostMember struct {
+	HostID    int64
+	UserID    int64
+	Role      string
+	AddedBy   sql.NullInt64
 	CreatedAt string
 }
 

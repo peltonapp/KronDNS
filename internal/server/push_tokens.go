@@ -23,7 +23,7 @@ func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request, u db.U
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
-	if _, ok := s.ownHost(w, r, u, hid); !ok {
+	if _, _, ok := s.needHost(w, r, u, hid, roleEditor); !ok {
 		return
 	}
 	rows, _ := s.Q.ListHostTokens(r.Context(), hid)
@@ -40,7 +40,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request, u db.
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
-	if _, ok := s.ownHost(w, r, u, hid); !ok {
+	if _, _, ok := s.needHost(w, r, u, hid, roleEditor); !ok {
 		return
 	}
 	var req struct{ Label string }
@@ -65,7 +65,15 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, u db.
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
-	if n, _ := s.Q.RevokeHostToken(r.Context(), db.RevokeHostTokenParams{ID: id, UserID: u.ID}); n == 0 {
+	hid, err := s.Q.GetHostTokenHost(r.Context(), id)
+	if err != nil {
+		apiError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if _, _, ok := s.needHost(w, r, u, hid, roleEditor); !ok {
+		return
+	}
+	if n, _ := s.Q.RevokeHostTokenByID(r.Context(), id); n == 0 {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
