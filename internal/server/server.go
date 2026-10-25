@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/auth"
@@ -18,6 +19,7 @@ import (
 	"github.com/TRC-Loop/krondns/internal/provider"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/TRC-Loop/krondns/internal/updates"
 )
 
 type Deps struct {
@@ -31,21 +33,29 @@ type Deps struct {
 	Detect func(ctx context.Context, hosts []db.Host) (ipdetect.Result, error)
 	// Version is the running build, shown in Settings → About.
 	Version string
+	// Updates looks up the latest release; defaults to the GitHub API.
+	Updates *updates.Checker
+	// Updater is the sidecar that performs in-app updates; without it Settings only reports them.
+	Updater UpdaterConfig
 	// NewProvider builds an adapter to verify credentials; defaults to provider.New.
 	NewProvider func(kind string, creds json.RawMessage) (provider.Updater, error)
 }
 
 type Server struct {
 	Deps
-	loginPair  *auth.Limiter
-	loginIP    *auth.Limiter
-	setupIP    *auth.Limiter
-	pushIP     *auth.Limiter
-	previewIP  *auth.Limiter
-	inviteIP   *auth.Limiter
-	triggerRL  *auth.Limiter
-	dc         detectCache
-	avatarHTTP *http.Client
+	loginPair *auth.Limiter
+	loginIP   *auth.Limiter
+	setupIP   *auth.Limiter
+	pushIP    *auth.Limiter
+	previewIP *auth.Limiter
+	inviteIP  *auth.Limiter
+	triggerRL *auth.Limiter
+	checkRL   *auth.Limiter
+	updateMu  sync.Mutex
+	// updaterClient has no timeout: an update takes minutes, and the request context ends it.
+	updaterClient *http.Client
+	dc            detectCache
+	avatarHTTP    *http.Client
 }
 
 func init() {
@@ -57,16 +67,21 @@ func New(spa fs.FS, d Deps) http.Handler {
 	if d.NewProvider == nil {
 		d.NewProvider = provider.New
 	}
+	if d.Updates == nil {
+		d.Updates = updates.New("", d.Version)
+	}
 	s := &Server{
-		Deps:       d,
-		loginPair:  auth.NewLimiter(5, 15*time.Minute),
-		loginIP:    auth.NewLimiter(30, 15*time.Minute),
-		setupIP:    auth.NewLimiter(10, 5*time.Minute),
-		pushIP:     auth.NewLimiter(20, 5*time.Minute),
-		previewIP:  auth.NewLimiter(30, time.Minute),
-		inviteIP:   auth.NewLimiter(20, 10*time.Minute),
-		triggerRL:  auth.NewLimiter(1, 5*time.Second),
-		avatarHTTP: &http.Client{Timeout: 5 * time.Second},
+		Deps:          d,
+		loginPair:     auth.NewLimiter(5, 15*time.Minute),
+		loginIP:       auth.NewLimiter(30, 15*time.Minute),
+		setupIP:       auth.NewLimiter(10, 5*time.Minute),
+		pushIP:        auth.NewLimiter(20, 5*time.Minute),
+		previewIP:     auth.NewLimiter(30, time.Minute),
+		inviteIP:      auth.NewLimiter(20, 10*time.Minute),
+		triggerRL:     auth.NewLimiter(1, 5*time.Second),
+		checkRL:       auth.NewLimiter(1, 10*time.Second),
+		updaterClient: &http.Client{},
+		avatarHTTP:    &http.Client{Timeout: 5 * time.Second},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -96,6 +111,10 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/settings/email", s.requireAdmin(s.handleDeleteEmail))
 	mux.HandleFunc("POST /api/settings/email/test", s.requireAdmin(s.handleTestEmail))
 	mux.HandleFunc("GET /api/about", s.requireUser(s.handleAbout))
+	mux.HandleFunc("GET /api/update", s.requireAdmin(s.handleUpdateStatus))
+	mux.HandleFunc("POST /api/update/check", s.requireAdmin(s.handleUpdateCheck))
+	mux.HandleFunc("POST /api/update/apply", s.requireAdmin(s.handleUpdateApply))
+	mux.HandleFunc("PUT /api/settings/updates", s.requireAdmin(s.handlePutUpdateSettings))
 	mux.HandleFunc("POST /api/welcome/seen", s.requireUser(s.handleWelcomeSeen))
 	mux.HandleFunc("GET /api/api-tokens", s.requireUser(s.handleListAPITokens))
 	mux.HandleFunc("POST /api/api-tokens", s.requireUser(s.handleCreateAPIToken))

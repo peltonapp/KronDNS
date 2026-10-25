@@ -305,16 +305,6 @@
 						</Field>
 					</div>
 				</section>
-				<section>
-					<div class="about">
-						<h2>Updates</h2>
-						<p>Only the version number is requested.</p>
-					</div>
-					<div class="controls">
-						<Toggle bind:checked={inst.updateCheck} label="Update checks" description="Check GitHub for new releases." />
-						<Status tone="err" text={(instErr && !instErr.field) ? instErr.msg : ''} />
-					</div>
-				</section>
 				<div class="actions">
 					<Button type="submit">Save instance</Button>
 					<Status text={instMsg} />

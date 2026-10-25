@@ -6,6 +6,7 @@ package version
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -126,11 +127,28 @@ func IsRelease(s string) bool {
 	return err == nil && len(v.Pre) == 0
 }
 
+// describe matches what `git describe` appends to a build made after a tag
+// ("1.0.0-3-gabc1234", "-dirty"): a development build, not the release.
+var describe = regexp.MustCompile(`-\d+-g[0-9a-f]{4,}(-dirty)?$|-dirty$`)
+
+// IsDev reports whether s is a development build rather than a release or a
+// pre-release: the default Dev version, something unparseable, or a git-describe string.
+func IsDev(s string) bool {
+	if s == Dev || describe.MatchString(s) {
+		return true
+	}
+	_, err := Parse(s)
+	return err != nil
+}
+
 // Newer reports whether candidate is a higher version than current. Unparseable
 // input is never newer, and a development build is never told to update.
 func Newer(current, candidate string) bool {
+	if IsDev(current) {
+		return false
+	}
 	c, err := Parse(current)
-	if err != nil || current == Dev {
+	if err != nil {
 		return false
 	}
 	n, err := Parse(candidate)

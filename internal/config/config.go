@@ -3,7 +3,9 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -14,6 +16,12 @@ type Config struct {
 	SecretKey string // KRONDNS_SECRET_KEY
 	// DetectInterval is how often the public address is re-detected (KRONDNS_DETECT_INTERVAL, default 60s, minimum 15s).
 	DetectInterval time.Duration
+	// UpdaterURL and UpdaterSecret reach the updater sidecar that performs in-app updates
+	// (UPDATER_URL, UPDATER_SECRET). Without both, Settings only reports new versions.
+	UpdaterURL    string
+	UpdaterSecret string
+	// ReleasesAPI overrides where the latest release is looked up (KRONDNS_RELEASES_API).
+	ReleasesAPI string
 }
 
 func Load() (Config, error) {
@@ -21,6 +29,15 @@ func Load() (Config, error) {
 		Addr:      getenv("KRONDNS_ADDR", ":8080"),
 		DBPath:    getenv("KRONDNS_DB", "krondns.db"),
 		SecretKey: os.Getenv("KRONDNS_SECRET_KEY"),
+
+		UpdaterURL:    strings.TrimRight(os.Getenv("UPDATER_URL"), "/"),
+		UpdaterSecret: os.Getenv("UPDATER_SECRET"),
+		ReleasesAPI:   os.Getenv("KRONDNS_RELEASES_API"),
+	}
+	if c.UpdaterURL != "" {
+		if u, err := url.Parse(c.UpdaterURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return c, fmt.Errorf("UPDATER_URL must be an http(s) URL, e.g. http://updater:8081")
+		}
 	}
 	c.DetectInterval = 60 * time.Second
 	if v := os.Getenv("KRONDNS_DETECT_INTERVAL"); v != "" {

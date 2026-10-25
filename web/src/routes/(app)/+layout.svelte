@@ -11,6 +11,15 @@
 	let open = $state(false);
 	afterNavigate(() => (open = false));
 
+	// Admins get a dot on Settings when the last update check found a newer release.
+	let updateAvailable = $state(false);
+	$effect(() => {
+		if (data.user?.role !== 'admin') return;
+		api<{ updateAvailable: boolean }>('/api/update')
+			.then((u) => (updateAvailable = u.updateAvailable))
+			.catch(() => {});
+	});
+
 	// The welcome plays once per account: the server remembers that it was seen.
 	let welcomed = $state(false);
 	function markWelcomeSeen() {
@@ -34,7 +43,7 @@
 		<Logo size={28} /><strong>KronDNS</strong>
 	</div>
 
-	<div class="side"><Sidebar user={data.user!} onNavigate={() => (open = false)} /></div>
+	<div class="side"><Sidebar user={data.user!} {updateAvailable} onNavigate={() => (open = false)} /></div>
 	{#if open}<button class="scrim" aria-label="Close menu" onclick={() => (open = false)}></button>{/if}
 
 	<div class="content">{@render children()}</div>

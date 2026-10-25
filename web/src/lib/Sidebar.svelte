@@ -11,7 +11,7 @@
 	import IconUsers from '@tabler/icons-svelte/icons/users';
 	import IconLogout from '@tabler/icons-svelte/icons/logout';
 
-	let { user, onNavigate }: { user: User; onNavigate?: () => void } = $props();
+	let { user, onNavigate, updateAvailable = false }: { user: User; onNavigate?: () => void; updateAvailable?: boolean } = $props();
 
 	const all = [
 		{ href: '/', label: 'Dashboard', icon: IconDashboard },
@@ -71,6 +71,7 @@
 			<a class="item" href={item.href} aria-current={active(item.href) ? 'page' : undefined} onclick={onNavigate}>
 				<item.icon size={20} stroke={2} />
 				<span>{item.label}</span>
+				{#if item.href === '/settings' && updateAvailable}<span class="dot" role="img" aria-label="Update available" title="Update available"></span>{/if}
 			</a>
 		{/each}
 	</nav>
@@ -160,6 +161,14 @@
 	}
 	.item[aria-current='page'] {
 		color: white;
+	}
+	/* Marks Settings when a newer version exists. */
+	.dot {
+		width: 0.55rem;
+		height: 0.55rem;
+		margin-left: auto;
+		border-radius: 50%;
+		background: hsl(40 92% 50%);
 	}
 	.item[aria-current='page'] :global(svg) {
 		transform: scale(1.08);

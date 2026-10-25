@@ -66,3 +66,17 @@ func TestIsRelease(t *testing.T) {
 		t.Error("IsRelease gave a wrong answer")
 	}
 }
+
+func TestIsDev(t *testing.T) {
+	for s, want := range map[string]bool{
+		Dev: true, "": true, "garbage": true, "1.0.0-3-gabc1234": true, "1.0.0-3-gabc1234-dirty": true, "1.0.0-dirty": true,
+		"1.0.0": false, "v1.0.0": false, "1.2.0-rc.1": false,
+	} {
+		if got := IsDev(s); got != want {
+			t.Errorf("IsDev(%q) = %v, want %v", s, got, want)
+		}
+	}
+	if Newer("1.0.0-3-gabc1234", "v1.0.0") {
+		t.Error("a build after a tag was told to update to that tag")
+	}
+}

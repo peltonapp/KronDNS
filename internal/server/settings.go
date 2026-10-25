@@ -72,15 +72,11 @@ func (s *Server) handlePutInstance(w http.ResponseWriter, r *http.Request, _ db.
 	}
 	defer tx.Rollback()
 	q := s.Q.WithTx(tx)
-	for k, v := range map[string]any{
-		"instance": map[string]string{"name": req.Name, "publicUrl": req.PublicURL},
-		"updates":  map[string]bool{"check": req.UpdateCheck},
-	} {
-		b, _ := json.Marshal(v)
-		if err := q.SetSetting(r.Context(), db.SetSettingParams{Key: k, Value: string(b)}); err != nil {
-			apiError(w, http.StatusInternalServerError, "database error")
-			return
-		}
+	// The update check is its own setting (Settings → About), so it is left alone here.
+	b, _ := json.Marshal(map[string]string{"name": req.Name, "publicUrl": req.PublicURL})
+	if err := q.SetSetting(r.Context(), db.SetSettingParams{Key: "instance", Value: string(b)}); err != nil {
+		apiError(w, http.StatusInternalServerError, "database error")
+		return
 	}
 	if err := tx.Commit(); err != nil {
 		apiError(w, http.StatusInternalServerError, "database error")

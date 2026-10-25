@@ -20,6 +20,8 @@ import (
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/server"
 	"github.com/TRC-Loop/krondns/internal/store"
+	"github.com/TRC-Loop/krondns/internal/updates"
+	vers "github.com/TRC-Loop/krondns/internal/version"
 	"github.com/TRC-Loop/krondns/web"
 )
 
@@ -100,9 +102,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	checker := updates.New(cfg.ReleasesAPI, version)
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           server.New(spa, server.Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng, Version: version}),
+		Addr: cfg.Addr,
+		Handler: server.New(spa, server.Deps{
+			DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng, Version: version,
+			Updates: checker, Updater: server.UpdaterConfig{URL: cfg.UpdaterURL, Secret: cfg.UpdaterSecret},
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -110,6 +116,10 @@ func run() error {
 	defer stop()
 	go eng.Run(ctx)
 	go scheduler.RunDetect(ctx, st.Q, eng, cfg.DetectInterval)
+	if !vers.IsDev(version) {
+		// A development build has nothing to update to, so it never asks.
+		go checker.Run(ctx, server.AutoUpdateCheck(st.Q), time.Minute, 24*time.Hour)
+	}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

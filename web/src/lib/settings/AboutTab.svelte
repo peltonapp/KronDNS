@@ -5,6 +5,7 @@
 	import IconScale from '@tabler/icons-svelte/icons/license';
 	import IconPlay from '@tabler/icons-svelte/icons/player-play';
 	import LicensesModal from './LicensesModal.svelte';
+	import UpdateBlock from './UpdateBlock.svelte';
 
 	let version = $state('');
 	let open = $state(false);
@@ -32,6 +33,8 @@
 		</div>
 	</div>
 </section>
+
+<UpdateBlock />
 
 <LicensesModal {open} onclose={() => (open = false)} />
 
