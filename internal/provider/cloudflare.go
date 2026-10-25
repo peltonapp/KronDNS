@@ -18,12 +18,24 @@ import (
 // CloudflareBase is the API root; override it to go through an API proxy (KRONDNS_CLOUDFLARE_API).
 var CloudflareBase = "https://api.cloudflare.com/client/v4"
 
+// CloudflareTokenURL opens Cloudflare's "create token" page with the permissions KronDNS
+// needs already chosen (zone read, DNS edit) and every zone selectable. It is a template
+// link, so nothing is created until the person confirms in Cloudflare.
+const CloudflareTokenURL = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=" +
+	"%5B%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%5D" +
+	"&accountId=%2A&zoneId=all&name=KronDNS"
+
 func init() {
 	register(Kind{
 		ID:     "cloudflare",
 		Label:  "Cloudflare",
 		Fields: []Field{{Key: "apiToken", Label: "API token (Zone.DNS edit)", Secret: true}},
-		RPS:    4, // account limit is 1200 requests per 5 minutes
+		Help: &Help{
+			Text:  "KronDNS needs a token that can read your zones and edit their DNS records, and nothing else. The button opens Cloudflare with those permissions filled in: choose the zones, create the token, then paste it below. If a permission is missing in the form, add Zone → Zone → Read and Zone → DNS → Edit yourself.",
+			URL:   CloudflareTokenURL,
+			Label: "Create the token at Cloudflare",
+		},
+		RPS: 4, // account limit is 1200 requests per 5 minutes
 	}, func(creds json.RawMessage) (Updater, error) {
 		var c struct {
 			APIToken string `json:"apiToken"`

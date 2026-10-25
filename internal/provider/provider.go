@@ -64,8 +64,18 @@ type Kind struct {
 	ID     string  `json:"id"`
 	Label  string  `json:"label"`
 	Fields []Field `json:"fields"`
+	// Help tells people how to get these credentials; the dialog shows it above the fields.
+	Help *Help `json:"help,omitempty"`
 	// RPS is the sustained requests per second the worker allows per provider account.
 	RPS float64 `json:"-"`
+}
+
+// Help is a short instruction and, optionally, a link that opens the provider's page
+// with as much filled in as possible.
+type Help struct {
+	Text  string `json:"text"`
+	URL   string `json:"url,omitempty"`
+	Label string `json:"label,omitempty"` // text of the link button
 }
 
 type factory struct {

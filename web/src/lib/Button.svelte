@@ -5,14 +5,16 @@
 	interface Props extends HTMLButtonAttributes {
 		variant?: 'primary' | 'secondary' | 'danger';
 		href?: string;
+		/** A link to another site: opens in a new tab without handing it this page. */
+		external?: boolean;
 		children: Snippet;
 	}
-	let { variant = 'primary', href, children, ...rest }: Props = $props();
+	let { variant = 'primary', href, external = false, children, ...rest }: Props = $props();
 </script>
 
 <!-- A physical-looking key: the "lip" is a hard bottom shadow that collapses on press. -->
 {#if href}
-	<a class="btn {variant}" {href}>{@render children()}</a>
+	<a class="btn {variant}" {href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{@render children()}</a>
 {:else}
 	<button class="btn {variant}" {...rest}>{@render children()}</button>
 {/if}

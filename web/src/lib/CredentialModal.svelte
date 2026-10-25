@@ -5,8 +5,15 @@
 	import Field from '#lib/Field.svelte';
 	import Modal from '#lib/Modal.svelte';
 	import Select from '#lib/Select.svelte';
+	import IconExternal from '@tabler/icons-svelte/icons/external-link';
 
-	export interface Kind { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }
+	export interface Kind {
+		id: string;
+		label: string;
+		fields: { key: string; label: string; secret: boolean }[];
+		/** How to get these credentials, with an optional link that opens the provider's page. */
+		help?: { text: string; url?: string; label?: string };
+	}
 	export interface Credential { id: number; kind: string; name: string }
 
 	let {
@@ -33,6 +40,7 @@
 		}
 	});
 	const fields = $derived(kinds.find((k) => k.id === kind)?.fields ?? []);
+	const help = $derived(kinds.find((k) => k.id === kind)?.help);
 
 	async function submit(e: Event) {
 		e.preventDefault();
@@ -50,15 +58,19 @@
 </script>
 
 <Modal {open} title="Create credential" {onclose}>
-	<p class="lead">A credential lets KronDNS change DNS records in your account. It is checked now and stored encrypted.</p>
+	<p class="lead">A credential lets KronDNS change DNS records in your account. It is checked where the provider allows it, and stored encrypted.</p>
 	<form id="credform" onsubmit={submit}>
 		<Field label="Provider">
-			<Select bind:value={kind} label="Provider" onselect={() => (values = {})} options={[
-				...kinds.map((k) => ({ value: k.id, label: k.label })),
-				{ value: 'strato', label: 'Strato (coming soon)', disabled: true },
-				{ value: 'namecheap', label: 'Namecheap (coming soon)', disabled: true }
-			]} />
+			<Select bind:value={kind} label="Provider" onselect={() => (values = {})} options={kinds.map((k) => ({ value: k.id, label: k.label }))} />
 		</Field>
+		{#if help}
+			<div class="help">
+				<p>{help.text}</p>
+				{#if help.url}
+					<Button variant="secondary" href={help.url} external><IconExternal size={18} /> {help.label ?? 'Open'}</Button>
+				{/if}
+			</div>
+		{/if}
 		<Field label="Name" hint="A label for you, e.g. “Personal Cloudflare”." error={err?.field === 'name' ? err.msg : ''}>
 			<input class="input" bind:value={name} required />
 		</Field>
@@ -80,9 +92,18 @@
 		margin: 0;
 		color: var(--muted);
 	}
-	.err {
+	.help {
+		display: grid;
+		justify-items: start;
+		gap: 0.6rem;
+		padding: 0.75rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 0.75rem;
+		background: var(--bg);
+	}
+	.help p {
 		margin: 0;
-		color: var(--danger);
-		font-weight: 600;
+		font-size: 0.9rem;
+		color: var(--muted);
 	}
 </style>

@@ -138,11 +138,7 @@
 
 			<div class="two">
 				<Field label="Provider">
-					<Select bind:value={f.kind} label="Provider" onselect={onKind} options={[
-						...kinds.map((k) => ({ value: k.id, label: k.label })),
-						{ value: 'strato', label: 'Strato (coming soon)', disabled: true },
-						{ value: 'namecheap', label: 'Namecheap (coming soon)', disabled: true }
-					]} />
+					<Select bind:value={f.kind} label="Provider" onselect={onKind} options={kinds.map((k) => ({ value: k.id, label: k.label }))} />
 				</Field>
 				<Field label="Credential" error={err?.field === 'providerId' ? err.msg : ''}>
 					<Select bind:value={f.cred} label="Credential" placeholder="Choose…" onselect={onCred} options={[
