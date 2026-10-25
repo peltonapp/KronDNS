@@ -1,4 +1,8 @@
 <script lang="ts">
+	import Pager from '#lib/Pager.svelte';
+	import { Pagination } from '#lib/paginate.svelte';
+	import CopyButton from '#lib/CopyButton.svelte';
+	import Status from '#lib/Status.svelte';
 	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '#lib/api';
@@ -14,10 +18,13 @@
 	import SortSelect from '#lib/SortSelect.svelte';
 	import PasswordMeter from '#lib/PasswordMeter.svelte';
 	import Toggle from '#lib/Toggle.svelte';
-	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconUserPlus from '@tabler/icons-svelte/icons/user-plus';
 	import IconMail from '@tabler/icons-svelte/icons/mail';
+
+	const ipg = new Pagination('invites');
+
+	const pg = new Pagination('users');
 
 	let { data } = $props();
 	$effect(() => {
@@ -44,6 +51,10 @@
 	});
 
 	let sort = $state('');
+	$effect(() => {
+		void sort;
+		pg.page = 1; // a different order starts from the first page
+	});
 	const SORTS = [
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'name-desc', label: 'Name (Z–A)' },
@@ -90,7 +101,6 @@
 	let inv = $state({ email: '', role: 'user', sendEmail: false });
 	let invErr = $state<{ field?: string; msg: string } | null>(null);
 	let result = $state<{ link: string; emailed: boolean; emailError?: string } | null>(null);
-	let copied = $state(false);
 
 	let emailReady = $state<boolean | null>(null); // null while we check
 
@@ -111,11 +121,6 @@
 		} catch (x) {
 			invErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
 		}
-	}
-	async function copyLink() {
-		await navigator.clipboard?.writeText(result!.link);
-		copied = true;
-		setTimeout(() => (copied = false), 1800);
 	}
 	async function revokeInvite(i: Inv) {
 		if (!(await confirmDialog({ title: 'Revoke this invite?', message: 'The link stops working immediately.', confirmLabel: 'Revoke', danger: true }))) return;
@@ -165,7 +170,7 @@
 	<Loader text="Loading…" />
 {:else}
 	<ul class="list">
-		{#each sorted as u (u.id)}
+		{#each pg.slice(sorted) as u (u.id)}
 			<li>
 				<img src="/api/avatar/{u.id}" alt="" width="40" height="40" />
 				<div class="who">
@@ -184,11 +189,12 @@
 			</li>
 		{/each}
 	</ul>
+	<Pager {pg} total={sorted.length} noun="users" />
 
 	{#if invites.length}
 		<h2>Pending invites</h2>
 		<ul class="list">
-			{#each invites as i (i.id)}
+			{#each ipg.slice(invites) as i (i.id)}
 				<li>
 					<div class="who">
 						<strong>{i.email || 'Link invite'}</strong>
@@ -198,6 +204,7 @@
 				</li>
 			{/each}
 		</ul>
+		<Pager pg={ipg} total={invites.length} noun="invites" />
 	{/if}
 {/if}
 
@@ -219,7 +226,7 @@
 		<Field label="Role">
 			<Select bind:value={nu.role} label="Role" options={[{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }]} />
 		</Field>
-		{#if nuErr && !nuErr.field}<p class="err" role="alert">{nuErr.msg}</p>{/if}
+		<Status tone="err" text={(nuErr && !nuErr.field) ? nuErr.msg : ''} />
 	</form>
 	{#snippet footer()}
 		<Button type="button" variant="secondary" onclick={() => (createOpen = false)}>Cancel</Button>
@@ -232,7 +239,7 @@
 		<p class="lead">Share this link. It works once and expires in 7 days. <strong>It is shown only now.</strong></p>
 		<div class="link"><code>{result.link}</code></div>
 		{#if result.emailed}<p class="ok">Email sent to {inv.email}.</p>{/if}
-		{#if result.emailError}<p class="err" role="alert">Email not sent: {result.emailError}</p>{/if}
+		<Status tone="err" text={result.emailError ? `Email not sent: ${result.emailError}` : ''} />
 	{:else}
 		<form id="invite" onsubmit={createInvite}>
 			<Field label="Email (optional)" hint="Locks the invite to this address, and lets us email it." error={invErr?.field === 'email' ? invErr.msg : ''}>
@@ -250,12 +257,12 @@
 				disabled={!inv.email || emailReady !== true}
 			/>
 			{#if emailReady === false}<p class="hint">Set it up under <a href="/settings#email" onclick={() => (inviteOpen = false)}>Settings → Email</a>, or just copy the link after creating the invite.</p>{/if}
-			{#if invErr && !invErr.field}<p class="err" role="alert">{invErr.msg}</p>{/if}
+			<Status tone="err" text={(invErr && !invErr.field) ? invErr.msg : ''} />
 		</form>
 	{/if}
 	{#snippet footer()}
 		{#if result}
-			<Button variant="secondary" onclick={copyLink}><IconCopy size={18} /> {copied ? 'Copied' : 'Copy link'}</Button>
+			<CopyButton variant="button" text={result.link} label="Copy link" />
 			<Button onclick={() => (inviteOpen = false)}>Done</Button>
 		{:else}
 			<Button type="button" variant="secondary" onclick={() => (inviteOpen = false)}>Cancel</Button>

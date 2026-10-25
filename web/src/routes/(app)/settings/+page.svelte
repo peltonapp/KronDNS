@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Pager from '#lib/Pager.svelte';
+	import { Pagination } from '#lib/paginate.svelte';
+	import Status from '#lib/Status.svelte';
 	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { confirmDialog } from '#lib/dialog.svelte';
@@ -16,14 +19,15 @@
 	import AboutTab from '#lib/settings/AboutTab.svelte';
 	import DetectionTab from '#lib/settings/DetectionTab.svelte';
 	import EmailTab from '#lib/settings/EmailTab.svelte';
-	import WebhooksTab from '#lib/settings/WebhooksTab.svelte';
+
+	const spg = new Pagination('sessions');
 
 	let { data } = $props();
 	const user = $derived(data.user as User);
 
 	// --- tabs ------------------------------------------------------------
-	type Tab = 'profile' | 'security' | 'instance' | 'detection' | 'email' | 'webhooks' | 'about';
-	const ALL: Tab[] = ['profile', 'security', 'instance', 'detection', 'email', 'webhooks', 'about'];
+	type Tab = 'profile' | 'security' | 'instance' | 'detection' | 'email' | 'about';
+	const ALL: Tab[] = ['profile', 'security', 'instance', 'detection', 'email', 'about'];
 	const isAdmin = $derived(user.role === 'admin');
 	const tabs = $derived<{ id: Tab; label: string }[]>([
 		{ id: 'profile', label: 'Profile' },
@@ -35,7 +39,6 @@
 					{ id: 'email' as Tab, label: 'Email' }
 				]
 			: []),
-		{ id: 'webhooks', label: 'Webhooks' },
 		{ id: 'about', label: 'About' }
 	]);
 	const fromHash = () => {
@@ -239,12 +242,12 @@
 							disabled={!email}
 						/>
 						{#if gravatar && email}<GravatarPreview {email} name={displayName} />{/if}
-						{#if profileErr && (!profileErr.field || profileErr.field === 'gravatar')}<p class="err" role="alert">{profileErr.msg}</p>{/if}
+						<Status tone="err" text={(profileErr && (!profileErr.field || profileErr.field === 'gravatar')) ? profileErr.msg : ''} />
 					</div>
 				</section>
 				<div class="actions">
 					<Button type="submit">Save profile</Button>
-					{#if profileMsg}<span class="ok" role="status">{profileMsg}</span>{/if}
+					<Status text={profileMsg} />
 				</div>
 			</form>
 		{:else if tab === 'security'}
@@ -256,8 +259,8 @@
 				<div class="controls">
 					<div class="row">
 						<Button type="button" onclick={() => { pwOpen = true; pwErr = null; }}>Change password</Button>
-						{#if pwMsg}<span class="ok" role="status">{pwMsg}</span>{/if}
 					</div>
+					<Status text={pwMsg} />
 				</div>
 			</section>
 			<section>
@@ -266,9 +269,9 @@
 					<p>Devices that are signed in to your account. Sign out any you don't recognise.</p>
 				</div>
 				<div class="controls wide">
-					{#if sessErr}<p class="err" role="alert">{sessErr}</p>{/if}
+					<Status tone="err" text={sessErr} />
 					<ul class="sessions">
-						{#each sessions as x (x.id)}
+						{#each spg.slice(sessions) as x (x.id)}
 							<li>
 								<IconDevices size={22} />
 								<div class="sinfo">
@@ -279,6 +282,7 @@
 							</li>
 						{/each}
 					</ul>
+					<Pager pg={spg} total={sessions.length} noun="sessions" />
 					<div class="row">
 						<Button variant="secondary" onclick={revokeOthers} disabled={sessions.length < 2}>Sign out other devices</Button>
 						<Button variant="danger" onclick={revokeAll}>Sign out everywhere</Button>
@@ -308,12 +312,12 @@
 					</div>
 					<div class="controls">
 						<Toggle bind:checked={inst.updateCheck} label="Update checks" description="Check GitHub for new releases." />
-						{#if instErr && !instErr.field}<p class="err" role="alert">{instErr.msg}</p>{/if}
+						<Status tone="err" text={(instErr && !instErr.field) ? instErr.msg : ''} />
 					</div>
 				</section>
 				<div class="actions">
 					<Button type="submit">Save instance</Button>
-					{#if instMsg}<span class="ok" role="status">{instMsg}</span>{/if}
+					<Status text={instMsg} />
 				</div>
 			</form>
 
@@ -321,8 +325,6 @@
 			<DetectionTab />
 		{:else if tab === 'email' && isAdmin}
 			<EmailTab userEmail={user.email ?? ''} />
-		{:else if tab === 'webhooks'}
-			<WebhooksTab />
 		{:else if tab === 'about'}
 			<AboutTab />
 		{/if}
@@ -341,7 +343,7 @@
 		<Field label="Confirm new password" error={pwErr?.field === 'confirm' ? pwErr.msg : ''}>
 			<PasswordInput bind:value={confirm} autocomplete="new-password" required />
 		</Field>
-		{#if pwErr && !pwErr.field}<p class="err" role="alert">{pwErr.msg}</p>{/if}
+		<Status tone="err" text={(pwErr && !pwErr.field) ? pwErr.msg : ''} />
 	</form>
 	{#snippet footer()}
 		<Button type="button" variant="secondary" onclick={() => (pwOpen = false)}>Cancel</Button>

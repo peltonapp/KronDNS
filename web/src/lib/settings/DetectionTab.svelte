@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Status from '#lib/Status.svelte';
 	import { api, ApiError } from '#lib/api';
 	import Button from '#lib/Button.svelte';
 	import Field from '#lib/Field.svelte';
@@ -64,8 +65,8 @@
 			<div class="row">
 				<Button type="submit">Save sources</Button>
 				<Button type="button" variant="secondary" onclick={reset}>Reset to defaults</Button>
-				{#if msg}<span class="ok" role="status">{msg}</span>{/if}
 			</div>
+			<Status text={msg} />
 		</div>
 	</section>
 </form>

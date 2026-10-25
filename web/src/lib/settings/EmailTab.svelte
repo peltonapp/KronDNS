@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Status from '#lib/Status.svelte';
 	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
@@ -89,12 +90,12 @@
 			<Field label="From address" error={err?.field === 'from' ? err.msg : ''}>
 				<input class="input" type="email" bind:value={f.from} placeholder="krondns@example.com" required />
 			</Field>
-			{#if err && !err.field}<p class="err" role="alert">{err.msg}</p>{/if}
+			<Status tone="err" text={(err && !err.field) ? err.msg : ''} />
 			<div class="row">
 				<Button type="submit">Save email settings</Button>
 				{#if cfg?.configured}<Button type="button" variant="secondary" onclick={remove}>Turn email off</Button>{/if}
-				{#if msg}<span class="ok" role="status">{msg}</span>{/if}
 			</div>
+			<Status text={msg} />
 		</div>
 	</section>
 </form>
@@ -113,7 +114,7 @@
 				<div class="row">
 					<Button type="button" onclick={test} disabled={testing || !to}>{testing ? 'Sending…' : 'Send test email'}</Button>
 				</div>
-				{#if testMsg}<p class={testMsg.ok ? 'ok' : 'err'} role="status">{testMsg.text}</p>{/if}
+				<Status tone={testMsg?.ok ? 'ok' : 'err'} text={testMsg?.text ?? ''} />
 			</div>
 		</section>
 	{/if}

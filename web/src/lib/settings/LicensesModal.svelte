@@ -2,6 +2,8 @@
 	import Button from '#lib/Button.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import Modal from '#lib/Modal.svelte';
+	import Pager from '#lib/Pager.svelte';
+	import { Pagination } from '#lib/paginate.svelte';
 	import IconSearch from '@tabler/icons-svelte/icons/search';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
@@ -17,6 +19,11 @@
 	let data = $state<Data | null>(null);
 	let error = $state('');
 	let q = $state('');
+	const pg = new Pagination('licenses', 25);
+	$effect(() => {
+		void q;
+		pg.page = 1;
+	});
 
 	$effect(() => {
 		if (open && !data) {
@@ -52,7 +59,7 @@
 		</label>
 
 		<ul class="pk">
-			{#each shown as p (p.ecosystem + p.name)}
+			{#each pg.slice(shown) as p (p.ecosystem + p.name)}
 				<li>
 					<details>
 						<summary>
@@ -70,6 +77,7 @@
 			{/each}
 			{#if shown.length === 0}<li class="none">Nothing matches “{q}”.</li>{/if}
 		</ul>
+		<Pager {pg} total={shown.length} noun="packages" />
 
 		{#if data.credits?.length}
 			<h3>Also used</h3>

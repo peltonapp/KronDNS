@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Pager from '#lib/Pager.svelte';
+	import { Pagination } from '#lib/paginate.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
 	import Button from '#lib/Button.svelte';
@@ -11,6 +13,8 @@
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 
+	const pg = new Pagination('credentials');
+
 	interface Cred extends Credential { createdAt: string }
 
 	let creds = $state<Cred[] | null>(null);
@@ -20,6 +24,10 @@
 	let autoOpened = false; // the dashboard checklist links here with ?add
 
 	let sort = $state('');
+	$effect(() => {
+		void sort;
+		pg.page = 1; // a different order starts from the first page
+	});
 	const SORTS = [
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'name-desc', label: 'Name (Z–A)' },
@@ -88,13 +96,14 @@
 	<EmptyState icon={IconPlug} title="No credentials yet" text="A credential gives KronDNS access to your DNS provider. You can also create one while adding a host." action="Create your first credential" onclick={() => (open = true)} />
 {:else}
 	<ul class="list">
-		{#each sorted as c (c.id)}
+		{#each pg.slice(sorted) as c (c.id)}
 			<li>
 				<div><strong>{c.name}</strong><small>{label(c.kind)}</small></div>
 				<button class="icon" aria-label="Delete {c.name}" onclick={() => remove(c)}><IconTrash size={20} /></button>
 			</li>
 		{/each}
 	</ul>
+	<Pager {pg} total={sorted.length} noun="credentials" />
 {/if}
 
 <CredentialModal {open} {kinds} onclose={() => (open = false)} oncreated={async () => { open = false; await load(); }} />

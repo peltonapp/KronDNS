@@ -1,4 +1,8 @@
 <script lang="ts">
+	import Pager from '#lib/Pager.svelte';
+	import { Pagination } from '#lib/paginate.svelte';
+	import CopyButton from '#lib/CopyButton.svelte';
+	import Status from '#lib/Status.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
 	import Badge from '#lib/Badge.svelte';
@@ -13,9 +17,10 @@
 	import IconWorld from '@tabler/icons-svelte/icons/world';
 	import Modal from '#lib/Modal.svelte';
 	import Toggle from '#lib/Toggle.svelte';
-	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
+
+	const pg = new Pagination('hosts');
 
 	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string }
 	interface Rec { id: number; hostId: number; providerId: number; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
@@ -52,6 +57,10 @@
 
 	// --- sorting ----------------------------------------------------------
 	let sort = $state('');
+	$effect(() => {
+		void sort;
+		pg.page = 1; // a different order starts from the first page
+	});
 	const SORTS = [
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'name-desc', label: 'Name (Z–A)' },
@@ -78,7 +87,6 @@
 	const tone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' ? 'bad' : 'warn');
 	const credName = (id: number) => creds.find((c) => c.id === id)?.name ?? '?';
 	const origin = typeof location === 'undefined' ? '' : location.origin;
-	const copy = (s: string) => navigator.clipboard?.writeText(s);
 
 	// --- add host ---------------------------------------------------------
 	const NEW = '__new';
@@ -202,7 +210,7 @@
 {/if}
 
 <div class="hosts">
-	{#each sorted as h (h.id)}
+	{#each pg.slice(sorted) as h (h.id)}
 		{@const hrecs = records.filter((r) => r.hostId === h.id)}
 		<Card>
 			<div class="hhead">
@@ -232,6 +240,7 @@
 		</Card>
 	{/each}
 </div>
+<Pager {pg} total={sorted.length} noun="hosts" />
 
 <!-- Add host -->
 <Modal open={addOpen} title={created ? 'Host added' : 'Add host'} onclose={() => (addOpen = false)} wide>
@@ -239,7 +248,7 @@
 		<p class="lead2"><strong class="mono">{created.host.name}</strong> is set up.</p>
 		{#if created.token}
 			<p class="lead2">Give this token to the device that reports its address. <strong>It is shown only now.</strong></p>
-			<div class="code"><code>{created.token.token}</code> <button class="icon" aria-label="Copy token" onclick={() => copy(created!.token!.token)}><IconCopy size={18} /></button></div>
+			<div class="code"><code>{created.token.token}</code> <CopyButton text={created!.token!.token} label="Copy token" /></div>
 			<p class="hint">Webhook (preferred, keeps the token out of URLs):</p>
 			<pre>curl -fsS -X POST -H "Authorization: Bearer {created.token.token}" {origin}/hook</pre>
 			<p class="hint">dyndns2 (routers): server <code>{origin.replace(/^https?:\/\//, '')}</code>, path <code>/nic/update</code>, username <code>{created.token.prefix}</code>, password the part after the dot.</p>
@@ -284,7 +293,7 @@
 				<Toggle bind:checked={f.v4} label="IPv4" description="A record" onText="On" offText="Off" />
 				<Toggle bind:checked={f.v6} label="IPv6" description="AAAA record" onText="On" offText="Off" />
 			</div>
-			{#if err?.field === 'types'}<p class="err" role="alert">{err.msg}</p>{/if}
+			<Status tone="err" text={(err?.field === 'types') ? err.msg : ''} />
 
 			{#if needZone}
 				<Field label="Zone" hint="The domain registered at your provider, e.g. example.com" error={err?.field === 'zone' ? err.msg : ''}>
@@ -295,7 +304,7 @@
 			<Field label="TTL (seconds)" hint="How long resolvers may cache the record. Lower reacts faster." error={err?.field === 'ttl' ? err.msg : ''}>
 				<input class="input" type="number" min="60" max="86400" bind:value={f.ttl} />
 			</Field>
-			{#if err && !['domain', 'providerId', 'types', 'zone', 'ttl'].includes(err.field ?? '')}<p class="err" role="alert">{err.msg}</p>{/if}
+			<Status tone="err" text={(err && !['domain', 'providerId', 'types', 'zone', 'ttl'].includes(err.field ?? '')) ? err.msg : ''} />
 		</form>
 	{/if}
 	{#snippet footer()}
@@ -330,7 +339,7 @@
 		{#if fresh}
 			<div class="fresh">
 				<p><strong>Copy this now. It is shown only once.</strong></p>
-				<div class="code"><code>{fresh.token}</code> <button class="icon" aria-label="Copy token" onclick={() => copy(fresh!.token)}><IconCopy size={18} /></button></div>
+				<div class="code"><code>{fresh.token}</code> <CopyButton text={fresh!.token} label="Copy token" /></div>
 				<pre>curl -fsS -X POST -H "Authorization: Bearer {fresh.token}" {origin}/hook</pre>
 			</div>
 		{/if}

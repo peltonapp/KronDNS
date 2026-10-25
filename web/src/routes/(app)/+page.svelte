@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Pager from '#lib/Pager.svelte';
+	import { Pagination } from '#lib/paginate.svelte';
+	import CopyButton from '#lib/CopyButton.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { ago } from '#lib/time';
 	import Badge from '#lib/Badge.svelte';
@@ -6,8 +9,9 @@
 	import Button from '#lib/Button.svelte';
 	import Card from '#lib/Card.svelte';
 	import Loader from '#lib/Loader.svelte';
-	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconCheck from '@tabler/icons-svelte/icons/check';
+
+	const apg = new Pagination('activity');
 
 	interface Dash {
 		hosts: number;
@@ -23,7 +27,6 @@
 	let { data } = $props();
 	let d = $state<Dash | null>(null);
 	let error = $state('');
-	let copied = $state('');
 
 	async function load() {
 		try {
@@ -38,12 +41,6 @@
 		const t = setInterval(load, 10000);
 		return () => clearInterval(t);
 	});
-
-	async function copy(key: string, value: string) {
-		await navigator.clipboard?.writeText(value);
-		copied = key;
-		setTimeout(() => (copied = ''), 1500);
-	}
 
 	function describe(e: Dash['activity'][number]): { text: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' } {
 		const p = e.payload;
@@ -134,9 +131,7 @@
 					{#if ip}
 						<div class="val">
 							<span class="mono big">{ip}</span>
-							<button class="icon" aria-label="Copy {name} address" onclick={() => copy(name as string, ip as string)}>
-								{#if copied === name}<IconCheck size={18} />{:else}<IconCopy size={18} />{/if}
-							</button>
+							<CopyButton text={ip as string} label="Copy {name} address" />
 						</div>
 						<small>{host} · updated {ago(d.ips.updatedAt)}</small>
 					{:else}
@@ -182,7 +177,7 @@
 				<p class="sub">Nothing yet. Events appear here as addresses change.</p>
 			{:else}
 				<ul class="feed">
-					{#each d.activity as e (e.id)}
+					{#each apg.slice(d.activity) as e (e.id)}
 						{@const x = describe(e)}
 						<li>
 							<Badge tone={x.tone}>{label[e.kind] ?? e.kind}</Badge>
@@ -191,6 +186,7 @@
 						</li>
 					{/each}
 				</ul>
+				<Pager pg={apg} total={d.activity.length} noun="events" />
 			{/if}
 		</Card>
 	</div>

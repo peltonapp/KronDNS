@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Status from '#lib/Status.svelte';
 	import { api, ApiError } from '#lib/api';
 	import Button from '#lib/Button.svelte';
 	import Field from '#lib/Field.svelte';
@@ -66,7 +67,7 @@
 				<input class="input mono" type={f.secret ? 'password' : 'text'} bind:value={values[f.key]} autocomplete="off" required />
 			</Field>
 		{/each}
-		{#if err && !['name', 'credentials'].includes(err.field ?? '')}<p class="err" role="alert">{err.msg}</p>{/if}
+		<Status tone="err" text={(err && !['name', 'credentials'].includes(err.field ?? '')) ? err.msg : ''} />
 	</form>
 	{#snippet footer()}
 		<Button type="button" variant="secondary" onclick={onclose} disabled={busy}>Cancel</Button>

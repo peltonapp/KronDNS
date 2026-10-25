@@ -7,6 +7,7 @@
 	import IconSettings from '@tabler/icons-svelte/icons/settings';
 	import IconWorld from '@tabler/icons-svelte/icons/world';
 	import IconPlug from '@tabler/icons-svelte/icons/plug-connected';
+	import IconKey from '@tabler/icons-svelte/icons/key';
 	import IconUsers from '@tabler/icons-svelte/icons/users';
 	import IconLogout from '@tabler/icons-svelte/icons/logout';
 
@@ -16,6 +17,7 @@
 		{ href: '/', label: 'Dashboard', icon: IconDashboard },
 		{ href: '/hosts', label: 'Hosts', icon: IconWorld },
 		{ href: '/providers', label: 'Credentials', icon: IconPlug },
+		{ href: '/tokens', label: 'Tokens', icon: IconKey },
 		{ href: '/users', label: 'Users', icon: IconUsers, admin: true },
 		{ href: '/settings', label: 'Settings', icon: IconSettings }
 	];
