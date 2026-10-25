@@ -75,6 +75,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/invites/{id}", s.requireAdmin(s.handleDeleteInvite))
 	mux.HandleFunc("GET /api/invites/{token}/check", s.handleInviteCheck)
 	mux.HandleFunc("POST /api/invites/{token}/accept", s.handleInviteAccept)
+	mux.HandleFunc("GET /api/dashboard", s.requireUser(s.handleDashboard))
 	mux.HandleFunc("GET /api/sessions", s.requireUser(s.handleListSessions))
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.requireUser(s.handleRevokeSession))
 	mux.HandleFunc("POST /api/sessions/revoke-others", s.requireUser(s.handleRevokeOtherSessions))

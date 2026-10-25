@@ -65,6 +65,18 @@ func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) (int64
 	return result.RowsAffected()
 }
 
+const countHosts = `-- name: CountHosts :one
+SELECT COUNT(*) FROM hosts WHERE user_id = ?
+`
+
+// ---- dashboard ----
+func (q *Queries) CountHosts(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countHosts, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRecordsForProvider = `-- name: CountRecordsForProvider :one
 SELECT COUNT(*) FROM records WHERE provider_id = ?
 `
@@ -261,6 +273,46 @@ func (q *Queries) DeleteRecord(ctx context.Context, arg DeleteRecordParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const eventCountsByDay = `-- name: EventCountsByDay :many
+SELECT substr(created_at, 1, 10) AS day, kind, COUNT(*) AS n FROM events
+WHERE user_id = ? AND created_at >= ? AND kind IN ('record.updated', 'ip.changed', 'job.failed')
+GROUP BY day, kind
+`
+
+type EventCountsByDayParams struct {
+	UserID    sql.NullInt64
+	CreatedAt string
+}
+
+type EventCountsByDayRow struct {
+	Day  string
+	Kind string
+	N    int64
+}
+
+func (q *Queries) EventCountsByDay(ctx context.Context, arg EventCountsByDayParams) ([]EventCountsByDayRow, error) {
+	rows, err := q.db.QueryContext(ctx, eventCountsByDay, arg.UserID, arg.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EventCountsByDayRow
+	for rows.Next() {
+		var i EventCountsByDayRow
+		if err := rows.Scan(&i.Day, &i.Kind, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const failJob = `-- name: FailJob :exec
@@ -628,6 +680,44 @@ func (q *Queries) ListProviders(ctx context.Context, userID int64) ([]Provider, 
 	return items, nil
 }
 
+const listRecentEvents = `-- name: ListRecentEvents :many
+SELECT id, user_id, kind, payload, created_at FROM events WHERE user_id = ? ORDER BY id DESC LIMIT ?
+`
+
+type ListRecentEventsParams struct {
+	UserID sql.NullInt64
+	Limit  int64
+}
+
+func (q *Queries) ListRecentEvents(ctx context.Context, arg ListRecentEventsParams) ([]Event, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentEvents, arg.UserID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Kind,
+			&i.Payload,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecordsForUser = `-- name: ListRecordsForUser :many
 SELECT r.id, r.host_id, r.provider_id, r.zone, r.name, r.type, r.ttl, r.enabled, r.applied_value, r.applied_at, r.status, r.last_error FROM records r JOIN hosts h ON h.id = r.host_id WHERE h.user_id = ? ORDER BY r.name, r.type
 `
@@ -655,6 +745,39 @@ func (q *Queries) ListRecordsForUser(ctx context.Context, userID int64) ([]Recor
 			&i.Status,
 			&i.LastError,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordStatusCounts = `-- name: RecordStatusCounts :many
+SELECT r.status AS status, COUNT(*) AS n FROM records r JOIN hosts h ON h.id = r.host_id
+WHERE h.user_id = ? GROUP BY r.status
+`
+
+type RecordStatusCountsRow struct {
+	Status string
+	N      int64
+}
+
+func (q *Queries) RecordStatusCounts(ctx context.Context, userID int64) ([]RecordStatusCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, recordStatusCounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordStatusCountsRow
+	for rows.Next() {
+		var i RecordStatusCountsRow
+		if err := rows.Scan(&i.Status, &i.N); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

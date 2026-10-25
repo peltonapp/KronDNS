@@ -120,3 +120,19 @@ INSERT INTO events (user_id, kind, payload) VALUES (?, ?, ?) RETURNING id;
 -- name: ListEventsAfter :many
 SELECT * FROM events WHERE id > sqlc.arg(after) AND (user_id IS NULL OR user_id = sqlc.arg(user_id))
 ORDER BY id LIMIT 200;
+
+-- ---- dashboard ----
+-- name: CountHosts :one
+SELECT COUNT(*) FROM hosts WHERE user_id = ?;
+
+-- name: RecordStatusCounts :many
+SELECT r.status AS status, COUNT(*) AS n FROM records r JOIN hosts h ON h.id = r.host_id
+WHERE h.user_id = ? GROUP BY r.status;
+
+-- name: ListRecentEvents :many
+SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT ?;
+
+-- name: EventCountsByDay :many
+SELECT substr(created_at, 1, 10) AS day, kind, COUNT(*) AS n FROM events
+WHERE user_id = ? AND created_at >= ? AND kind IN ('record.updated', 'ip.changed', 'job.failed')
+GROUP BY day, kind;
