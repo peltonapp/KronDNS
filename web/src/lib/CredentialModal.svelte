@@ -10,7 +10,7 @@
 	export interface Kind {
 		id: string;
 		label: string;
-		fields: { key: string; label: string; secret: boolean }[];
+		fields: { key: string; label: string; secret: boolean; optional?: boolean; placeholder?: string }[];
 		/** How to get these credentials, with an optional link that opens the provider's page. */
 		help?: { text: string; url?: string; label?: string };
 	}
@@ -75,8 +75,8 @@
 			<input class="input" bind:value={name} required />
 		</Field>
 		{#each fields as f (f.key)}
-			<Field label={f.label} error={err?.field === 'credentials' ? err.msg : ''}>
-				<input class="input mono" type={f.secret ? 'password' : 'text'} bind:value={values[f.key]} autocomplete="off" required />
+			<Field label={f.label + (f.optional ? ' (optional)' : '')} error={err?.field === 'credentials' ? err.msg : ''}>
+				<input class="input mono" type={f.secret ? 'password' : 'text'} bind:value={values[f.key]} placeholder={f.placeholder} autocomplete="off" required={!f.optional} />
 			</Field>
 		{/each}
 		<Status tone="err" text={(err && !['name', 'credentials'].includes(err.field ?? '')) ? err.msg : ''} />

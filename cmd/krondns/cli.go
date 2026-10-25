@@ -46,6 +46,7 @@ func openRuntime() (*cli.Runtime, func(), error) {
 	if v := os.Getenv("KRONDNS_CLOUDFLARE_API"); v != "" {
 		provider.CloudflareBase = strings.TrimRight(v, "/")
 	}
+	provider.AllowPrivateTargets = cfg.AllowPrivateTargets
 	box, err := secrets.NewBox(cfg.SecretKey)
 	if err != nil {
 		return nil, nil, err

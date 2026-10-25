@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -77,21 +76,6 @@ func TestOnlyAdministratorsReachThePrivateNetwork(t *testing.T) {
 	admin, _ := kind(t, "ntfy").Build(cfg(), true)
 	if err := admin.Send(context.Background(), Message{Subject: "s", Body: "b"}); err != nil {
 		t.Fatalf("an administrator may use a server on their network: %v", err)
-	}
-}
-
-func TestPublicAddressRules(t *testing.T) {
-	for ip, public := range map[string]bool{
-		"8.8.8.8": true, "2606:4700::1111": true, "127.0.0.1": false, "::1": false, "10.1.2.3": false, "192.168.0.9": false,
-		"172.16.5.5": false, "169.254.169.254": false, "0.0.0.0": false, "fc00::1": false, "fe80::1": false, "::ffff:127.0.0.1": false, "224.0.0.1": false,
-	} {
-		a, err := parseAddr(ip)
-		if err != nil {
-			t.Fatal(ip, err)
-		}
-		if publicAddr(a) != public {
-			t.Errorf("publicAddr(%s) = %v, want %v", ip, !public, public)
-		}
 	}
 }
 
@@ -225,8 +209,6 @@ func TestAlertStateSurvivesARestart(t *testing.T) {
 		t.Fatalf("after the quiet period: %d mails", e.mail.count())
 	}
 }
-
-func parseAddr(s string) (netip.Addr, error) { return netip.ParseAddr(s) }
 
 func TestEditorsGetTheAlertsOfSharedHostsAndViewersDoNot(t *testing.T) {
 	e := newEnv(t)

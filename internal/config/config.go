@@ -22,6 +22,9 @@ type Config struct {
 	UpdaterSecret string
 	// BackupDir holds database backups (KRONDNS_BACKUP_DIR, default: "backups" beside the database).
 	BackupDir string
+	// AllowPrivateTargets lets providers whose address a user types (a dyndns2 server, a custom
+	// URL) reach private networks (KRONDNS_ALLOW_PRIVATE_TARGETS=true). Off by default.
+	AllowPrivateTargets bool
 	// ReleasesAPI overrides where the latest release is looked up (KRONDNS_RELEASES_API).
 	ReleasesAPI string
 }
@@ -36,6 +39,8 @@ func Load() (Config, error) {
 		UpdaterSecret: os.Getenv("UPDATER_SECRET"),
 		ReleasesAPI:   os.Getenv("KRONDNS_RELEASES_API"),
 		BackupDir:     os.Getenv("KRONDNS_BACKUP_DIR"),
+
+		AllowPrivateTargets: strings.EqualFold(os.Getenv("KRONDNS_ALLOW_PRIVATE_TARGETS"), "true"),
 	}
 	if c.UpdaterURL != "" {
 		if u, err := url.Parse(c.UpdaterURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

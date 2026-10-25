@@ -6,14 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/TRC-Loop/krondns/internal/netsafe"
 )
 
 // Sender delivers one message through a configured channel (a person's ntfy topic, their
@@ -75,36 +74,9 @@ var (
 	PushoverURL = "https://api.pushover.net/1/messages.json"
 )
 
-// client reaches a service. Redirects are never followed (a redirect is the usual way to
-// turn a harmless URL into a request to an internal one). Unless allowPrivate, it also
-// refuses to connect to loopback, private and link-local addresses, so a user on a shared
-// instance cannot aim the server at its own network.
-func client(allowPrivate bool) *http.Client {
-	d := &net.Dialer{Timeout: 10 * time.Second}
-	if !allowPrivate {
-		d.Control = func(_, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			if ip, err := netip.ParseAddr(host); err != nil || !publicAddr(ip) {
-				return errors.New("that address is on a private network; only an administrator may use it")
-			}
-			return nil
-		}
-	}
-	return &http.Client{
-		Timeout:       20 * time.Second,
-		Transport:     &http.Transport{DialContext: d.DialContext, Proxy: nil},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
-func publicAddr(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsValid() && !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsLinkLocalUnicast() &&
-		!ip.IsLinkLocalMulticast() && !ip.IsMulticast() && !ip.IsUnspecified() && !ip.IsInterfaceLocalMulticast()
-}
+// client reaches a service. Unless allowPrivate (administrators), a user on a shared
+// instance cannot aim the server at its own network (see netsafe).
+func client(allowPrivate bool) *http.Client { return netsafe.Client(allowPrivate, 20*time.Second) }
 
 func deliver(c *http.Client, req *http.Request, name string) ([]byte, error) {
 	resp, err := c.Do(req)

@@ -26,7 +26,7 @@ func init() {
 		Help: &Help{Text: "In your Strato account, turn on DynDNS for the domain and set its password. The user name is normally the domain itself. One credential covers one domain."},
 		RPS:  0.5, // dyndns2 servers answer "abuse" to hammering
 	}, func(creds json.RawMessage) (Updater, error) {
-		d, err := newDyndns2("strato", StratoBase, creds)
+		d, err := newDyndns2("strato", StratoBase, creds, http.DefaultClient)
 		return d, err
 	})
 }
@@ -35,16 +35,23 @@ func init() {
 // myip in the query, a one-line answer). It knows no zones, so the zone is whatever the
 // credential's user name is, when that is a domain, and otherwise the last two labels.
 type dyndns2 struct {
-	name, base, user, pass string
-	http                   *http.Client
+	name, base, user, pass, zone string
+	http                         *http.Client
 }
 
-func newDyndns2(name, base string, creds json.RawMessage) (*dyndns2, error) {
-	var c struct{ Username, Password string }
+func newDyndns2(name, base string, creds json.RawMessage, hc *http.Client) (*dyndns2, error) {
+	var c struct{ Username, Password, Domain string }
 	if err := json.Unmarshal(creds, &c); err != nil || strings.TrimSpace(c.Username) == "" || c.Password == "" {
 		return nil, fmt.Errorf("%s: username and password are required", name)
 	}
-	return &dyndns2{name: name, base: base, user: strings.TrimSpace(c.Username), pass: c.Password, http: &http.Client{Timeout: 15 * time.Second}}, nil
+	if hc == nil || hc == http.DefaultClient {
+		hc = &http.Client{Timeout: 15 * time.Second}
+	}
+	zone := strings.TrimSpace(c.Domain)
+	if zone == "" {
+		zone = strings.TrimSpace(c.Username)
+	}
+	return &dyndns2{name: name, base: base, user: strings.TrimSpace(c.Username), pass: c.Password, zone: zone, http: hc}, nil
 }
 
 func (d *dyndns2) call(ctx context.Context, hostname, ip string) (string, error) {
@@ -130,7 +137,7 @@ func (d *dyndns2) Verify(ctx context.Context) error {
 }
 
 func (d *dyndns2) ResolveZone(_ context.Context, fqdn string) (string, error) {
-	return guessZone(d.user, fqdn)
+	return guessZone(d.zone, fqdn)
 }
 
 // guessZone is the configured domain when fqdn belongs to it, else the last two labels.

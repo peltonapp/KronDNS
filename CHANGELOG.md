@@ -13,6 +13,7 @@ webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily ba
 pagination and bulk actions.
 
 ### Added
+- Providers: DigitalOcean, Gandi, deSEC, Porkbun, DuckDNS, any dyndns2 service and a custom URL.
 - Share hosts with other accounts as viewer or editor; shared hosts show up in the list, dashboard, activity and alerts.
 - Audit log: who did what and when, with search, CSV export, a history per host and retention.
 - Check interval slider (10 seconds to 1 year, or manual).

@@ -54,9 +54,11 @@ func IsRetryable(err error) (bool, time.Duration) {
 }
 
 type Field struct {
-	Key    string `json:"key"`
-	Label  string `json:"label"`
-	Secret bool   `json:"secret"`
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Secret      bool   `json:"secret"`
+	Optional    bool   `json:"optional,omitempty"`
+	Placeholder string `json:"placeholder,omitempty"`
 }
 
 // Kind describes an adapter for the UI and the rate limiter.

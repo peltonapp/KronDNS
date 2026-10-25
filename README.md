@@ -24,7 +24,9 @@ any backup. Without it a restored database cannot use them.
 - **Hosts** are domain names whose address KronDNS keeps current. The address comes from the server itself (several
   independent echo services and STUN, trusted only when they agree) or from a device that reports it: a webhook with a
   token, or the dyndns2 protocol that routers speak.
-- **Providers:** Cloudflare, Strato and Namecheap. A new provider is one file in `internal/provider`.
+- **Providers:** Cloudflare, DigitalOcean, Gandi, deSEC, Porkbun, Namecheap, Strato, DuckDNS, any dyndns2 service
+  (No-IP, Dynu, DynDNS, FreeDNS, Hurricane Electric…) and a custom URL for anything else. A new provider is one file
+  in `internal/provider`.
 - **People:** several accounts with roles, invites by link or email, password and sessions management,
   two-factor sign-in (authenticator app with recovery codes) and passkeys. A host can be shared with other
   accounts as viewer (look) or editor (also update it and manage its tokens); the owner keeps control.
@@ -65,6 +67,7 @@ commands need `--yes`. `users reset-2fa` turns off two-factor sign-in for someon
 | `KRONDNS_DB` | `krondns.db` | SQLite file (`/data/krondns.db` in the image) |
 | `KRONDNS_BACKUP_DIR` | `backups/` beside the database | |
 | `KRONDNS_DETECT_INTERVAL` | `60s` | default for how often the address is looked up; Settings, IP detection overrides it (10s to 1 year, or manual) |
+| `KRONDNS_ALLOW_PRIVATE_TARGETS` | `false` | let dyndns2 and custom-URL providers reach private network addresses |
 | `UPDATER_URL`, `UPDATER_SECRET` | set by the compose file | in-app updates; remove the `updater` service to turn them off |
 
 Everything else is set in the web interface. Put KronDNS behind a reverse proxy that terminates HTTPS and forwards
@@ -85,8 +88,8 @@ Go 1.26, SvelteKit with Svelte 5. See [docs/architecture.md](docs/architecture.m
 ## Status
 
 Development builds report `0.0.0-indev`; the first release will be `1.0.0`. Not yet verified on real systems: the
-Docker image and updater sidecar, and the Strato and Namecheap adapters (written from their documentation, tested
-against mocks).
+Docker image and updater sidecar, and every provider except Cloudflare's request shapes (written from the providers'
+documentation, tested against mocks).
 
 ## License
 

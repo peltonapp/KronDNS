@@ -43,7 +43,7 @@ func (s *Server) handleCreateProvider(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	for _, f := range kind.Fields {
-		if strings.TrimSpace(req.Credentials[f.Key]) == "" {
+		if !f.Optional && strings.TrimSpace(req.Credentials[f.Key]) == "" {
 			fieldError(w, "credentials", f.Label+" is required")
 			return
 		}
