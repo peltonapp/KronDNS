@@ -4,8 +4,8 @@
 // Seven long lines (the rows of the logo) grow out of a dot in the middle, are cut in
 // two, and both halves shrink into the K's stem and arm. `krows(t)` gives the rectangles
 // at intro time `t` (milliseconds); the K is complete at INTRO_END. For the exit, `wide`
-// stretches the K's stem over its arms until the logo is a solid block, and `fat`
-// thickens the rows so they touch.
+// (0..2) first joins each stem to its arm (0..1) and then runs the arms out to the right
+// edge (1..2), and `fat` thickens the rows until they touch, making a solid block.
 
 export const ROWS = 7;
 export const LEFT = 14;
@@ -39,12 +39,14 @@ export const SCENE_END = 4600;
 export const EXIT = {
 	fade: [0, 900],
 	derise: [500, 1150],
-	block: [1150, 1650],
-	split: [1800, 2100],
-	collapse: [2100, 3050],
-	overlay: [2750, 3450]
+	join: [1150, 1650], // each bar reaches across to its arm: a solid K
+	extend: [1650, 2100], // the arms run out to the right edge: a staircase becomes a rectangle
+	fat: [2100, 2450], // the rows thicken until they touch: a block
+	split: [2600, 2900], // and thin out again into seven lines
+	collapse: [2900, 3850],
+	overlay: [3600, 4300]
 } as const;
-export const EXIT_END = 3450;
+export const EXIT_END = 4300;
 
 export type Rect = { x: number; y: number; w: number; h: number; rx: number; o: number };
 
@@ -89,12 +91,18 @@ export function krows(t: number, wide = 0, fat = 0): Rect[] {
 			ax = armStart + (ARM_X[i] - armStart) * sp;
 			aw = sw;
 		}
-		if (wide > 0 && !one) sw = BAR_W + (RIGHT - LEFT - BAR_W) * wide;
 		h += (STEP + 0.4 - BAR) * fat;
 		const rx = h / 2 - (h / 2 - 2) * fat;
 		const y = cy - h / 2 + lift;
+		if (wide > 0 && !one) {
+			// The pieces overlap by two radii, so where they meet there is no notch.
+			const join = Math.min(1, wide);
+			const run = Math.max(0, wide - 1);
+			sw = BAR_W + (ARM_X[i] - LEFT - BAR_W + BAR) * join;
+			aw = BAR_W + (RIGHT - ARM_X[i] - BAR_W) * run;
+		}
 		if (sw > 0.1) rects.push({ x: sx, y, w: sw, h, rx, o });
-		if (!one && aw > 0.1 && wide < 1) rects.push({ x: ax, y, w: aw, h, rx, o });
+		if (!one && aw > 0.1) rects.push({ x: ax, y, w: aw, h, rx, o });
 	}
 	return rects;
 }

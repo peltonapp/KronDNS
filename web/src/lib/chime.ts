@@ -262,11 +262,15 @@ export function scheduleOutro(ctx: BaseAudioContext, dest: AudioNode, t0: number
 	bass(ctx, dest, t0, 1.2, BASS.E2, 0.2);
 	// The K sinks back to the middle.
 	glide(ctx, dest, x(EXIT.derise[0]), ms(EXIT.derise[1] - EXIT.derise[0]), S[7], S[2], 0.08);
-	// It gathers into a block, and lands.
-	sweep(ctx, dest, x(EXIT.block[0]), ms(EXIT.block[1] - EXIT.block[0]), 300, 1800, 0.05, 3);
-	bass(ctx, dest, x(EXIT.block[0]), 1.2, BASS.B1, 0.22);
-	thump(ctx, dest, x(EXIT.block[1]), BASS.E2, 0.24);
-	[S[3], S[5], S[8]].forEach((f) => note(ctx, dest, x(EXIT.block[1]), f, 0.1, 1.5));
+	// Each bar reaches across to its arm: a rising run, bottom bar first like the build.
+	for (let k = 0; k < ROWS; k++) note(ctx, dest, x(EXIT.join[0] + 60 + k * 55), S[3 + k], 0.08, 0.7);
+	bass(ctx, dest, x(EXIT.join[0]), 1.4, BASS.B1, 0.22, 400);
+	// The arms run out to the edge: a sweep that opens up.
+	sweep(ctx, dest, x(EXIT.extend[0]), ms(EXIT.extend[1] - EXIT.extend[0]), 300, 2600, 0.05, 3);
+	// The rows thicken into a block, which lands.
+	glide(ctx, dest, x(EXIT.fat[0]), ms(EXIT.fat[1] - EXIT.fat[0]), S[0], S[3], 0.1);
+	thump(ctx, dest, x(EXIT.fat[1]), BASS.E2, 0.26);
+	[S[3], S[5], S[8]].forEach((f) => note(ctx, dest, x(EXIT.fat[1]), f, 0.1, 1.6));
 	// The block splits into lines.
 	tick(ctx, dest, x(EXIT.split[0]), 0.07);
 	note(ctx, dest, x(EXIT.split[0]), S[10], 0.07, 0.8);
@@ -279,7 +283,7 @@ export function scheduleOutro(ctx: BaseAudioContext, dest: AudioNode, t0: number
 		note(ctx, dest, x(at), S[12 - i], 0.09, 0.8);
 		thump(ctx, dest, x(at), BASS.B1, 0.04);
 	}
-	bass(ctx, dest, x(EXIT.collapse[0]), 1.6, BASS.E1 * 2, 0.22);
+	bass(ctx, dest, x(EXIT.collapse[0]), 1.8, BASS.E1 * 2, 0.22);
 	// And the dashboard comes back: one low note that rings out under the fade.
 	note(ctx, dest, x(EXIT.collapse[1]), S[5], 0.12, 2.4);
 	thump(ctx, dest, x(EXIT.collapse[1]), BASS.E2, 0.2);

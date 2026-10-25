@@ -56,8 +56,9 @@
 	const rects = $derived.by(() => {
 		if (x === null) return krows(Math.min(t, INTRO_END));
 		if (x < X.collapse[0]) {
-			const block = inOut(xr(X.block));
-			return krows(INTRO_END, block, block * (1 - inOut(xr(X.split))));
+			const wide = inOut(xr(X.join)) + inOut(xr(X.extend));
+			const fat = inOut(xr(X.fat)) * (1 - inOut(xr(X.split)));
+			return krows(INTRO_END, wide, fat);
 		}
 		return krows(LINES_AT * (1 - inOut(xr(X.collapse))));
 	});
@@ -136,7 +137,8 @@
 
 	// Move focus to the button once it appears.
 	$effect(() => {
-		if (buttonP >= 1 && !exiting) btn?.querySelector('button')?.focus();
+		// No focus ring: it would appear on its own, which looks like a glitch.
+		if (buttonP >= 1 && !exiting) btn?.querySelector('button')?.focus({ focusVisible: false } as FocusOptions);
 	});
 </script>
 
