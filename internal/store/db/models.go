@@ -62,6 +62,7 @@ type Invite struct {
 	ExpiresAt string
 	UsedAt    sql.NullString
 	CreatedAt string
+	Role      string
 }
 
 type IpHistory struct {

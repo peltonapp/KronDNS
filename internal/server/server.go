@@ -34,6 +34,7 @@ type Server struct {
 	setupIP    *auth.Limiter
 	pushIP     *auth.Limiter
 	previewIP  *auth.Limiter
+	inviteIP   *auth.Limiter
 	avatarHTTP *http.Client
 }
 
@@ -48,6 +49,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 		setupIP:    auth.NewLimiter(10, 5*time.Minute),
 		pushIP:     auth.NewLimiter(20, 5*time.Minute),
 		previewIP:  auth.NewLimiter(30, time.Minute),
+		inviteIP:   auth.NewLimiter(20, 10*time.Minute),
 		avatarHTTP: &http.Client{Timeout: 5 * time.Second},
 	}
 	mux := http.NewServeMux()
@@ -62,6 +64,17 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.handleMe))
+	mux.HandleFunc("GET /api/settings/ip-sources", s.requireAdmin(s.handleGetIPSources))
+	mux.HandleFunc("PUT /api/settings/ip-sources", s.requireAdmin(s.handlePutIPSources))
+	mux.HandleFunc("GET /api/users", s.requireAdmin(s.handleListUsers))
+	mux.HandleFunc("POST /api/users", s.requireAdmin(s.handleCreateUser))
+	mux.HandleFunc("PATCH /api/users/{id}", s.requireAdmin(s.handleUpdateUserRole))
+	mux.HandleFunc("DELETE /api/users/{id}", s.requireAdmin(s.handleDeleteUser))
+	mux.HandleFunc("GET /api/invites", s.requireAdmin(s.handleListInvites))
+	mux.HandleFunc("POST /api/invites", s.requireAdmin(s.handleCreateInvite))
+	mux.HandleFunc("DELETE /api/invites/{id}", s.requireAdmin(s.handleDeleteInvite))
+	mux.HandleFunc("GET /api/invites/{token}/check", s.handleInviteCheck)
+	mux.HandleFunc("POST /api/invites/{token}/accept", s.handleInviteAccept)
 	mux.HandleFunc("GET /api/sessions", s.requireUser(s.handleListSessions))
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.requireUser(s.handleRevokeSession))
 	mux.HandleFunc("POST /api/sessions/revoke-others", s.requireUser(s.handleRevokeOtherSessions))

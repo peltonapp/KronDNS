@@ -17,3 +17,30 @@ UPDATE users SET display_name = ?, email = ?, avatar_source = ? WHERE id = ? RET
 
 -- name: UpdateUserPassword :exec
 UPDATE users SET password_hash = ? WHERE id = ?;
+
+-- name: ListUsers :many
+SELECT * FROM users ORDER BY username;
+
+-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = ?;
+
+-- name: CountAdmins :one
+SELECT COUNT(*) FROM users WHERE role = 'admin';
+
+-- name: UpdateUserRole :exec
+UPDATE users SET role = ? WHERE id = ?;
+
+-- name: CreateInvite :one
+INSERT INTO invites (token_hash, email, role, created_by, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING *;
+
+-- name: ListPendingInvites :many
+SELECT * FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY id DESC;
+
+-- name: GetInviteByHash :one
+SELECT * FROM invites WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?;
+
+-- name: MarkInviteUsed :execrows
+UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL;
+
+-- name: DeleteInvite :execrows
+DELETE FROM invites WHERE id = ? AND used_at IS NULL;

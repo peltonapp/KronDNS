@@ -10,6 +10,17 @@ import (
 	"database/sql"
 )
 
+const countAdmins = `-- name: CountAdmins :one
+SELECT COUNT(*) FROM users WHERE role = 'admin'
+`
+
+func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users
 `
@@ -19,6 +30,40 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createInvite = `-- name: CreateInvite :one
+INSERT INTO invites (token_hash, email, role, created_by, expires_at) VALUES (?, ?, ?, ?, ?) RETURNING id, token_hash, email, created_by, expires_at, used_at, created_at, role
+`
+
+type CreateInviteParams struct {
+	TokenHash []byte
+	Email     sql.NullString
+	Role      string
+	CreatedBy int64
+	ExpiresAt string
+}
+
+func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Invite, error) {
+	row := q.db.QueryRowContext(ctx, createInvite,
+		arg.TokenHash,
+		arg.Email,
+		arg.Role,
+		arg.CreatedBy,
+		arg.ExpiresAt,
+	)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.Email,
+		&i.CreatedBy,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+		&i.Role,
+	)
+	return i, err
 }
 
 const createUser = `-- name: CreateUser :one
@@ -55,6 +100,55 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Role,
 		&i.AvatarSource,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const deleteInvite = `-- name: DeleteInvite :execrows
+DELETE FROM invites WHERE id = ? AND used_at IS NULL
+`
+
+func (q *Queries) DeleteInvite(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteInvite, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = ?
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getInviteByHash = `-- name: GetInviteByHash :one
+SELECT id, token_hash, email, created_by, expires_at, used_at, created_at, role FROM invites WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+`
+
+type GetInviteByHashParams struct {
+	TokenHash []byte
+	ExpiresAt string
+}
+
+func (q *Queries) GetInviteByHash(ctx context.Context, arg GetInviteByHashParams) (Invite, error) {
+	row := q.db.QueryRowContext(ctx, getInviteByHash, arg.TokenHash, arg.ExpiresAt)
+	var i Invite
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.Email,
+		&i.CreatedBy,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+		&i.Role,
 	)
 	return i, err
 }
@@ -97,6 +191,95 @@ func (q *Queries) GetUserByLogin(ctx context.Context, username string) (User, er
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listPendingInvites = `-- name: ListPendingInvites :many
+SELECT id, token_hash, email, created_by, expires_at, used_at, created_at, role FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY id DESC
+`
+
+func (q *Queries) ListPendingInvites(ctx context.Context, expiresAt string) ([]Invite, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingInvites, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Invite
+	for rows.Next() {
+		var i Invite
+		if err := rows.Scan(
+			&i.ID,
+			&i.TokenHash,
+			&i.Email,
+			&i.CreatedBy,
+			&i.ExpiresAt,
+			&i.UsedAt,
+			&i.CreatedAt,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsers = `-- name: ListUsers :many
+SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at FROM users ORDER BY username
+`
+
+func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := q.db.QueryContext(ctx, listUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.DisplayName,
+			&i.PasswordHash,
+			&i.Role,
+			&i.AvatarSource,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markInviteUsed = `-- name: MarkInviteUsed :execrows
+UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL
+`
+
+type MarkInviteUsedParams struct {
+	UsedAt sql.NullString
+	ID     int64
+}
+
+func (q *Queries) MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markInviteUsed, arg.UsedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :exec
@@ -143,4 +326,18 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const updateUserRole = `-- name: UpdateUserRole :exec
+UPDATE users SET role = ? WHERE id = ?
+`
+
+type UpdateUserRoleParams struct {
+	Role string
+	ID   int64
+}
+
+func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserRole, arg.Role, arg.ID)
+	return err
 }

@@ -135,18 +135,8 @@ func (s *Server) validateSetup(req *setupRequest) error {
 	if req.IPSources == nil {
 		req.IPSources = &defaultIPSources
 	}
-	if len(req.IPSources.HTTPS) == 0 || len(req.IPSources.HTTPS) > 10 || len(req.IPSources.STUN) > 10 {
-		return bad("ipSources", "provide 1-10 HTTPS echo endpoints and at most 10 STUN servers")
-	}
-	for _, h := range req.IPSources.STUN {
-		if err := validHostPort("ipSources", h); err != nil {
-			return err
-		}
-	}
-	for _, h := range req.IPSources.HTTPS {
-		if err := validHTTPSURL("ipSources", h); err != nil {
-			return err
-		}
+	if err := validateIPSources(req.IPSources); err != nil {
+		return err
 	}
 	return nil
 }
@@ -235,4 +225,21 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	s.Gate.Close()
 	http.SetCookie(w, &http.Cookie{Name: setupCookie, Value: "", Path: "/api/setup", MaxAge: -1})
 	writeJSON(w, http.StatusCreated, toUserJSON(user))
+}
+
+func validateIPSources(src *ipSources) error {
+	if len(src.HTTPS) == 0 || len(src.HTTPS) > 10 || len(src.STUN) > 10 {
+		return bad("ipSources", "provide 1-10 HTTPS echo endpoints and at most 10 STUN servers")
+	}
+	for _, h := range src.STUN {
+		if err := validHostPort("ipSources", h); err != nil {
+			return err
+		}
+	}
+	for _, h := range src.HTTPS {
+		if err := validHTTPSURL("ipSources", h); err != nil {
+			return err
+		}
+	}
+	return nil
 }

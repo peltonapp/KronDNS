@@ -88,3 +88,33 @@ func (s *Server) handlePutInstance(w http.ResponseWriter, r *http.Request, _ db.
 	}
 	writeJSON(w, http.StatusOK, req)
 }
+
+func (s *Server) handleGetIPSources(w http.ResponseWriter, r *http.Request, _ db.User) {
+	src := defaultIPSources
+	if raw, err := s.Q.GetSetting(r.Context(), "ip_sources"); err == nil {
+		json.Unmarshal([]byte(raw), &src)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stun": src.STUN, "https": src.HTTPS, "defaults": defaultIPSources})
+}
+
+func (s *Server) handlePutIPSources(w http.ResponseWriter, r *http.Request, _ db.User) {
+	var req ipSources
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.STUN == nil {
+		req.STUN = []string{}
+	}
+	if err := validateIPSources(&req); err != nil {
+		if v, ok := asValidation(err); ok {
+			fieldError(w, v.field, v.msg)
+		}
+		return
+	}
+	b, _ := json.Marshal(req)
+	if err := s.Q.SetSetting(r.Context(), db.SetSettingParams{Key: "ip_sources", Value: string(b)}); err != nil {
+		apiError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
