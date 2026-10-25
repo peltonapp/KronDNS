@@ -1,4 +1,4 @@
-.PHONY: web build run test clean
+.PHONY: web build run test clean licenses
 
 web:
 	cd web && npm ci && npm run build
@@ -15,3 +15,7 @@ test:
 clean:
 	rm -rf bin web/build/* web/.svelte-kit
 	touch web/build/.gitkeep
+
+# Regenerate web/static/licenses.json (shown in Settings > About) after changing dependencies.
+licenses:
+	node scripts/gen-licenses.mjs

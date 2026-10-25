@@ -8,6 +8,17 @@ import (
 	"database/sql"
 )
 
+type ApiToken struct {
+	ID         int64
+	UserID     int64
+	Prefix     string
+	TokenHash  []byte
+	Label      string
+	CreatedAt  string
+	LastUsedAt sql.NullString
+	RevokedAt  sql.NullString
+}
+
 type AvatarCache struct {
 	UserID      int64
 	Data        []byte

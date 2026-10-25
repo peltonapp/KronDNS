@@ -128,6 +128,6 @@ func (s *Server) handleTestEmail(w http.ResponseWriter, r *http.Request, u db.Us
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) handleAbout(w http.ResponseWriter, _ *http.Request, _ db.User) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": s.Version})
+func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request, _ db.User) {
+	writeJSON(w, http.StatusOK, map[string]any{"version": s.Version, "instanceName": s.instanceInfo(r.Context(), r).Name})
 }

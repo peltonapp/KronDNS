@@ -99,6 +99,39 @@ func (q *Queries) CountRecordsForProvider(ctx context.Context, providerID int64)
 	return count, err
 }
 
+const createAPIToken = `-- name: CreateAPIToken :one
+INSERT INTO api_tokens (user_id, prefix, token_hash, label) VALUES (?, ?, ?, ?) RETURNING id, user_id, prefix, token_hash, label, created_at, last_used_at, revoked_at
+`
+
+type CreateAPITokenParams struct {
+	UserID    int64
+	Prefix    string
+	TokenHash []byte
+	Label     string
+}
+
+// ---- api tokens (trigger webhook) ----
+func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) (ApiToken, error) {
+	row := q.db.QueryRowContext(ctx, createAPIToken,
+		arg.UserID,
+		arg.Prefix,
+		arg.TokenHash,
+		arg.Label,
+	)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Prefix,
+		&i.TokenHash,
+		&i.Label,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const createHost = `-- name: CreateHost :one
 INSERT INTO hosts (user_id, name, mode) VALUES (?, ?, ?) RETURNING id, user_id, name, mode, ipv4, ipv6, updated_at, created_at
 `
@@ -342,6 +375,26 @@ func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) error {
 	return err
 }
 
+const getAPITokenByPrefix = `-- name: GetAPITokenByPrefix :one
+SELECT id, user_id, prefix, token_hash, label, created_at, last_used_at, revoked_at FROM api_tokens WHERE prefix = ? AND revoked_at IS NULL
+`
+
+func (q *Queries) GetAPITokenByPrefix(ctx context.Context, prefix string) (ApiToken, error) {
+	row := q.db.QueryRowContext(ctx, getAPITokenByPrefix, prefix)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Prefix,
+		&i.TokenHash,
+		&i.Label,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const getHost = `-- name: GetHost :one
 SELECT id, user_id, name, mode, ipv4, ipv6, updated_at, created_at FROM hosts WHERE id = ?
 `
@@ -462,6 +515,42 @@ func (q *Queries) InsertIPHistory(ctx context.Context, arg InsertIPHistoryParams
 		arg.Source,
 	)
 	return err
+}
+
+const listAPITokens = `-- name: ListAPITokens :many
+SELECT id, user_id, prefix, token_hash, label, created_at, last_used_at, revoked_at FROM api_tokens WHERE user_id = ? ORDER BY id
+`
+
+func (q *Queries) ListAPITokens(ctx context.Context, userID int64) ([]ApiToken, error) {
+	rows, err := q.db.QueryContext(ctx, listAPITokens, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApiToken
+	for rows.Next() {
+		var i ApiToken
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Prefix,
+			&i.TokenHash,
+			&i.Label,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDetectHosts = `-- name: ListDetectHosts :many
@@ -818,6 +907,24 @@ func (q *Queries) RequeueJob(ctx context.Context, arg RequeueJobParams) error {
 	return err
 }
 
+const revokeAPIToken = `-- name: RevokeAPIToken :execrows
+UPDATE api_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE id = ? AND user_id = ? AND revoked_at IS NULL
+`
+
+type RevokeAPITokenParams struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeAPIToken, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const revokeHostToken = `-- name: RevokeHostToken :execrows
 UPDATE host_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
 WHERE host_tokens.id = ? AND host_tokens.revoked_at IS NULL
@@ -892,6 +999,15 @@ type SetRecordStatusParams struct {
 
 func (q *Queries) SetRecordStatus(ctx context.Context, arg SetRecordStatusParams) error {
 	_, err := q.db.ExecContext(ctx, setRecordStatus, arg.Status, arg.LastError, arg.ID)
+	return err
+}
+
+const touchAPIToken = `-- name: TouchAPIToken :exec
+UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?
+`
+
+func (q *Queries) TouchAPIToken(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, touchAPIToken, id)
 	return err
 }
 

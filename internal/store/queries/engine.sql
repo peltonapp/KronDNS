@@ -139,3 +139,20 @@ GROUP BY day, kind;
 
 -- name: CountProviders :one
 SELECT COUNT(*) FROM providers WHERE user_id = ?;
+
+-- ---- api tokens (trigger webhook) ----
+-- name: CreateAPIToken :one
+INSERT INTO api_tokens (user_id, prefix, token_hash, label) VALUES (?, ?, ?, ?) RETURNING *;
+
+-- name: ListAPITokens :many
+SELECT * FROM api_tokens WHERE user_id = ? ORDER BY id;
+
+-- name: GetAPITokenByPrefix :one
+SELECT * FROM api_tokens WHERE prefix = ? AND revoked_at IS NULL;
+
+-- name: TouchAPIToken :exec
+UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?;
+
+-- name: RevokeAPIToken :execrows
+UPDATE api_tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE id = ? AND user_id = ? AND revoked_at IS NULL;

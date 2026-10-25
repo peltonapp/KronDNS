@@ -144,6 +144,48 @@ func (e *Engine) ReportIP(ctx context.Context, hostID int64, ip netip.Addr, sour
 	return true, nil
 }
 
+// ForceSync re-queues every enabled record of a host with the host's current
+// address, even though nothing changed. Adapters are idempotent, so records that
+// are already correct cost one read and no write. It returns how many were queued.
+func (e *Engine) ForceSync(ctx context.Context, hostID int64) (int, error) {
+	tx, err := e.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	q := e.Q.WithTx(tx)
+	host, err := q.GetHost(ctx, hostID)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, t := range []struct{ rtype, ip string }{{"A", host.Ipv4.String}, {"AAAA", host.Ipv6.String}} {
+		if t.ip == "" {
+			continue
+		}
+		recs, err := q.ListEnabledRecordsForHost(ctx, db.ListEnabledRecordsForHostParams{HostID: hostID, Type: t.rtype})
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range recs {
+			if err := q.UpsertJob(ctx, db.UpsertJobParams{RecordID: r.ID, Desired: t.ip, RunAfter: e.stamp(e.now())}); err != nil {
+				return 0, err
+			}
+			if err := q.SetRecordStatus(ctx, db.SetRecordStatusParams{Status: "pending", ID: r.ID}); err != nil {
+				return 0, err
+			}
+			n++
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		e.poke()
+	}
+	return n, nil
+}
+
 // EnqueueRecord queues a one-off update, used when a record is first created
 // for a host that already has an address.
 func (e *Engine) EnqueueRecord(ctx context.Context, rec db.Record, ip string) error {

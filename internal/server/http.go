@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 )
@@ -82,3 +83,8 @@ func sameOrigin(next http.Handler) http.Handler {
 func sqlNull(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
 
 func sql64(i int64) sql.NullInt64 { return sql.NullInt64{Int64: i, Valid: true} }
+
+func parseAddr(s string) (netip.Addr, bool) {
+	a, err := netip.ParseAddr(s)
+	return a, err == nil
+}

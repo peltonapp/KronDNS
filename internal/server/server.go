@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/TRC-Loop/krondns/internal/auth"
 	"github.com/TRC-Loop/krondns/internal/engine"
+	"github.com/TRC-Loop/krondns/internal/ipdetect"
 	"github.com/TRC-Loop/krondns/internal/provider"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/store/db"
@@ -23,6 +25,9 @@ type Deps struct {
 	Box    *secrets.Box
 	Gate   *auth.SetupGate
 	Engine *engine.Engine
+	// Detect finds the public address and reports it for hosts; tests replace it.
+	// Defaults to the real detector.
+	Detect func(ctx context.Context, hosts []db.Host) (ipdetect.Result, error)
 	// Version is the running build, shown in Settings → About.
 	Version string
 	// NewProvider builds an adapter to verify credentials; defaults to provider.New.
@@ -37,6 +42,8 @@ type Server struct {
 	pushIP     *auth.Limiter
 	previewIP  *auth.Limiter
 	inviteIP   *auth.Limiter
+	triggerRL  *auth.Limiter
+	dc         detectCache
 	avatarHTTP *http.Client
 }
 
@@ -52,6 +59,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 		pushIP:     auth.NewLimiter(20, 5*time.Minute),
 		previewIP:  auth.NewLimiter(30, time.Minute),
 		inviteIP:   auth.NewLimiter(20, 10*time.Minute),
+		triggerRL:  auth.NewLimiter(1, 5*time.Second),
 		avatarHTTP: &http.Client{Timeout: 5 * time.Second},
 	}
 	mux := http.NewServeMux()
@@ -83,6 +91,9 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/settings/email/test", s.requireAdmin(s.handleTestEmail))
 	mux.HandleFunc("GET /api/about", s.requireUser(s.handleAbout))
 	mux.HandleFunc("POST /api/welcome/seen", s.requireUser(s.handleWelcomeSeen))
+	mux.HandleFunc("GET /api/api-tokens", s.requireUser(s.handleListAPITokens))
+	mux.HandleFunc("POST /api/api-tokens", s.requireUser(s.handleCreateAPIToken))
+	mux.HandleFunc("DELETE /api/api-tokens/{id}", s.requireUser(s.handleRevokeAPIToken))
 	mux.HandleFunc("GET /api/dashboard", s.requireUser(s.handleDashboard))
 	mux.HandleFunc("GET /api/sessions", s.requireUser(s.handleListSessions))
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.requireUser(s.handleRevokeSession))
@@ -113,6 +124,10 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("GET /nic/update", s.handleDyndns2)
 	mux.HandleFunc("GET /hook/{token}", s.handleWebhook)
 	mux.HandleFunc("POST /hook/{token}", s.handleWebhook)
+	mux.HandleFunc("GET /trigger", s.handleTrigger)
+	mux.HandleFunc("POST /trigger", s.handleTrigger)
+	mux.HandleFunc("GET /trigger/{token}", s.handleTrigger)
+	mux.HandleFunc("POST /trigger/{token}", s.handleTrigger)
 	mux.HandleFunc("GET /hook", s.handleWebhook)
 	mux.HandleFunc("POST /hook", s.handleWebhook)
 
