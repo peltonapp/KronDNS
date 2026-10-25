@@ -44,3 +44,6 @@ UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL;
 
 -- name: DeleteInvite :execrows
 DELETE FROM invites WHERE id = ? AND used_at IS NULL;
+
+-- name: MarkWelcomed :exec
+UPDATE users SET welcomed_at = ? WHERE id = ? AND welcomed_at IS NULL;

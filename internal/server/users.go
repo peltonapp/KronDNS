@@ -202,15 +202,8 @@ func (s *Server) instanceInfo(ctx context.Context, r *http.Request) instanceInfo
 }
 
 func (s *Server) smtpConfig(ctx context.Context) (mail.Config, bool) {
-	raw, err := s.Q.GetSetting(ctx, "smtp")
-	if err != nil {
-		return mail.Config{}, false
-	}
-	var v struct {
-		Host, Username, From, Security, PasswordEnc string
-		Port                                        int
-	}
-	if json.Unmarshal([]byte(raw), &v) != nil || v.Host == "" {
+	v, ok := s.loadSMTP(ctx)
+	if !ok {
 		return mail.Config{}, false
 	}
 	pw := ""

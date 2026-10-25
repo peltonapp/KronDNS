@@ -136,3 +136,6 @@ SELECT * FROM events WHERE user_id = ? ORDER BY id DESC LIMIT ?;
 SELECT substr(created_at, 1, 10) AS day, kind, COUNT(*) AS n FROM events
 WHERE user_id = ? AND created_at >= ? AND kind IN ('record.updated', 'ip.changed', 'job.failed')
 GROUP BY day, kind;
+
+-- name: CountProviders :one
+SELECT COUNT(*) FROM providers WHERE user_id = ?;

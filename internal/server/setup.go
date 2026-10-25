@@ -82,7 +82,7 @@ func (s *Server) handleSetupVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: setupCookie, Value: token, Path: "/api/setup", MaxAge: int((30 * time.Minute).Seconds()),
+		Name: setupCookie, Value: token, Path: "/", MaxAge: int((30 * time.Minute).Seconds()),
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -223,7 +223,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Gate.Close()
-	http.SetCookie(w, &http.Cookie{Name: setupCookie, Value: "", Path: "/api/setup", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: setupCookie, Value: "", Path: "/", MaxAge: -1})
 	writeJSON(w, http.StatusCreated, toUserJSON(user))
 }
 

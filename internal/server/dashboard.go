@@ -33,6 +33,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, u db.Us
 		return
 	}
 
+	nCreds, _ := s.Q.CountProviders(ctx, u.ID)
 	counts := map[string]int64{"ok": 0, "pending": 0, "error": 0, "drifted": 0}
 	var total int64
 	if rows, err := s.Q.RecordStatusCounts(ctx, u.ID); err == nil {
@@ -113,12 +114,13 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, u db.Us
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"hosts":      nHosts,
-		"records":    map[string]int64{"total": total, "ok": counts["ok"], "pending": counts["pending"], "error": counts["error"], "drifted": counts["drifted"]},
-		"ips":        ips,
-		"updates24h": updates24h,
-		"failed24h":  failed24h,
-		"chart":      chart,
-		"activity":   activity,
+		"hosts":       nHosts,
+		"credentials": nCreds,
+		"records":     map[string]int64{"total": total, "ok": counts["ok"], "pending": counts["pending"], "error": counts["error"], "drifted": counts["drifted"]},
+		"ips":         ips,
+		"updates24h":  updates24h,
+		"failed24h":   failed24h,
+		"chart":       chart,
+		"activity":    activity,
 	})
 }

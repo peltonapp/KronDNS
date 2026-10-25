@@ -364,15 +364,19 @@ func TestDashboardReflectsActivityPerUser(t *testing.T) {
 	}
 
 	var d struct {
-		Hosts      int64
-		Records    map[string]int64
-		IPs        map[string]string `json:"ips"`
-		Updates24h int64
-		Failed24h  int64
-		Chart      []dayCount
-		Activity   []activityJSON
+		Hosts       int64
+		Credentials int64
+		Records     map[string]int64
+		IPs         map[string]string `json:"ips"`
+		Updates24h  int64
+		Failed24h   int64
+		Chart       []dayCount
+		Activity    []activityJSON
 	}
 	decodeInto(t, do(t, v.h, "GET", "/api/dashboard", nil, v.admin), &d)
+	if d.Credentials != 1 {
+		t.Fatalf("credentials = %d", d.Credentials)
+	}
 	if d.Hosts != 1 || d.Records["total"] != 1 || d.Records["ok"] != 1 {
 		t.Fatalf("counts = %+v", d)
 	}

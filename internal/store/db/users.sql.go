@@ -69,7 +69,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Inv
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (username, email, display_name, password_hash, role, avatar_source)
 VALUES (?, ?, ?, ?, ?, ?)
-RETURNING id, username, email, display_name, password_hash, role, avatar_source, created_at
+RETURNING id, username, email, display_name, password_hash, role, avatar_source, created_at, welcomed_at
 `
 
 type CreateUserParams struct {
@@ -100,6 +100,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Role,
 		&i.AvatarSource,
 		&i.CreatedAt,
+		&i.WelcomedAt,
 	)
 	return i, err
 }
@@ -154,7 +155,7 @@ func (q *Queries) GetInviteByHash(ctx context.Context, arg GetInviteByHashParams
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at FROM users WHERE id = ?
+SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at, welcomed_at FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
@@ -169,12 +170,13 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 		&i.Role,
 		&i.AvatarSource,
 		&i.CreatedAt,
+		&i.WelcomedAt,
 	)
 	return i, err
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at FROM users WHERE username = ?1 OR email = ?1 LIMIT 1
+SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at, welcomed_at FROM users WHERE username = ?1 OR email = ?1 LIMIT 1
 `
 
 func (q *Queries) GetUserByLogin(ctx context.Context, username string) (User, error) {
@@ -189,6 +191,7 @@ func (q *Queries) GetUserByLogin(ctx context.Context, username string) (User, er
 		&i.Role,
 		&i.AvatarSource,
 		&i.CreatedAt,
+		&i.WelcomedAt,
 	)
 	return i, err
 }
@@ -230,7 +233,7 @@ func (q *Queries) ListPendingInvites(ctx context.Context, expiresAt string) ([]I
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at FROM users ORDER BY username
+SELECT id, username, email, display_name, password_hash, role, avatar_source, created_at, welcomed_at FROM users ORDER BY username
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -251,6 +254,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Role,
 			&i.AvatarSource,
 			&i.CreatedAt,
+			&i.WelcomedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -282,6 +286,20 @@ func (q *Queries) MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) 
 	return result.RowsAffected()
 }
 
+const markWelcomed = `-- name: MarkWelcomed :exec
+UPDATE users SET welcomed_at = ? WHERE id = ? AND welcomed_at IS NULL
+`
+
+type MarkWelcomedParams struct {
+	WelcomedAt sql.NullString
+	ID         int64
+}
+
+func (q *Queries) MarkWelcomed(ctx context.Context, arg MarkWelcomedParams) error {
+	_, err := q.db.ExecContext(ctx, markWelcomed, arg.WelcomedAt, arg.ID)
+	return err
+}
+
 const updateUserPassword = `-- name: UpdateUserPassword :exec
 UPDATE users SET password_hash = ? WHERE id = ?
 `
@@ -297,7 +315,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 }
 
 const updateUserProfile = `-- name: UpdateUserProfile :one
-UPDATE users SET display_name = ?, email = ?, avatar_source = ? WHERE id = ? RETURNING id, username, email, display_name, password_hash, role, avatar_source, created_at
+UPDATE users SET display_name = ?, email = ?, avatar_source = ? WHERE id = ? RETURNING id, username, email, display_name, password_hash, role, avatar_source, created_at, welcomed_at
 `
 
 type UpdateUserProfileParams struct {
@@ -324,6 +342,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.Role,
 		&i.AvatarSource,
 		&i.CreatedAt,
+		&i.WelcomedAt,
 	)
 	return i, err
 }

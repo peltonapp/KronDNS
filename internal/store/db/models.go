@@ -139,4 +139,5 @@ type User struct {
 	Role         string
 	AvatarSource string
 	CreatedAt    string
+	WelcomedAt   sql.NullString
 }

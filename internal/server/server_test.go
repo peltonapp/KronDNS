@@ -354,3 +354,114 @@ func TestCannotRevokeAnotherUsersSession(t *testing.T) {
 		t.Fatal("admin session was affected")
 	}
 }
+
+// Regression: the wizard's setup cookie must be sent to every endpoint the wizard
+// calls, including the Gravatar preview outside /api/setup.
+func TestSetupCookieCoversGravatarPreview(t *testing.T) {
+	h, gate := newTestServer(t)
+	rec := do(t, h, "POST", "/api/setup/verify", map[string]string{"code": gate.Code()})
+	c := cookie(rec, setupCookie)
+	if c == nil {
+		t.Fatal("no setup cookie")
+	}
+	for _, path := range []string{"/api/gravatar", "/api/setup/complete"} {
+		if !strings.HasPrefix(path, c.Path) {
+			t.Errorf("setup cookie Path %q is not sent to %s", c.Path, path)
+		}
+	}
+}
+
+func TestWelcomePlaysOncePerAccount(t *testing.T) {
+	h, gate := newTestServer(t)
+	sess := setupAdmin(t, h, gate)
+	var me userJSON
+	decodeInto(t, do(t, h, "GET", "/api/auth/me", nil, sess), &me)
+	if !me.Welcome {
+		t.Fatal("a new account must be welcomed")
+	}
+	if rec := do(t, h, "POST", "/api/welcome/seen", nil, sess); rec.Code != 204 {
+		t.Fatalf("seen = %d", rec.Code)
+	}
+	decodeInto(t, do(t, h, "GET", "/api/auth/me", nil, sess), &me)
+	if me.Welcome {
+		t.Fatal("welcome would play again")
+	}
+	// A fresh sign-in does not bring it back.
+	again := cookie(do(t, h, "POST", "/api/auth/login", map[string]string{"login": "arne", "password": "correct horse battery"}), sessionCookie)
+	decodeInto(t, do(t, h, "GET", "/api/auth/me", nil, again), &me)
+	if me.Welcome {
+		t.Fatal("welcome came back after signing in again")
+	}
+}
+
+func TestEmailSettings(t *testing.T) {
+	v := newDNSEnv(t)
+	var got struct {
+		Configured  bool
+		Host        string
+		HasPassword bool
+	}
+	decodeInto(t, do(t, v.h, "GET", "/api/settings/email", nil, v.admin), &got)
+	if got.Configured {
+		t.Fatal("email should start unconfigured")
+	}
+	put := map[string]any{"host": "mail.example.com", "port": 587, "security": "starttls", "username": "me", "password": "s3cret-pw", "from": "noreply@example.com"}
+	if rec := do(t, v.h, "PUT", "/api/settings/email", put, v.admin); rec.Code != 204 {
+		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+	rec := do(t, v.h, "GET", "/api/settings/email", nil, v.admin)
+	if strings.Contains(rec.Body.String(), "s3cret") {
+		t.Fatalf("password leaked: %s", rec.Body)
+	}
+	decodeInto(t, rec, &got)
+	if !got.Configured || got.Host != "mail.example.com" || !got.HasPassword {
+		t.Fatalf("got = %+v", got)
+	}
+	// Saving again without a password keeps the stored one.
+	put["password"] = ""
+	put["host"] = "smtp.example.com"
+	do(t, v.h, "PUT", "/api/settings/email", put, v.admin)
+	decodeInto(t, do(t, v.h, "GET", "/api/settings/email", nil, v.admin), &got)
+	if !got.HasPassword || got.Host != "smtp.example.com" {
+		t.Fatalf("password dropped on re-save: %+v", got)
+	}
+	for name, mutate := range map[string]func(map[string]any){
+		"no host":      func(m map[string]any) { m["host"] = "" },
+		"bad port":     func(m map[string]any) { m["port"] = 0 },
+		"bad security": func(m map[string]any) { m["security"] = "ssl3" },
+		"bad from":     func(m map[string]any) { m["from"] = "nope" },
+	} {
+		body := map[string]any{"host": "mail.example.com", "port": 587, "security": "starttls", "from": "a@example.com"}
+		mutate(body)
+		if rec := do(t, v.h, "PUT", "/api/settings/email", body, v.admin); rec.Code != 422 {
+			t.Errorf("%s accepted: %d", name, rec.Code)
+		}
+	}
+	v.createUser(t, "bob", "user")
+	bob := v.login(t, "bob", "a long passphrase")
+	if rec := do(t, v.h, "GET", "/api/settings/email", nil, bob); rec.Code != 403 {
+		t.Fatalf("non-admin read email settings: %d", rec.Code)
+	}
+	if rec := do(t, v.h, "DELETE", "/api/settings/email", nil, v.admin); rec.Code != 204 {
+		t.Fatalf("delete = %d", rec.Code)
+	}
+	decodeInto(t, do(t, v.h, "GET", "/api/settings/email", nil, v.admin), &got)
+	if got.Configured {
+		t.Fatal("still configured after delete")
+	}
+}
+
+func TestEmailTestSendsThroughSMTP(t *testing.T) {
+	v := newDNSEnv(t)
+	port, got := smtpSink(t)
+	put := map[string]any{"host": "127.0.0.1", "port": port, "security": "none", "from": "noreply@example.com"}
+	if rec := do(t, v.h, "PUT", "/api/settings/email", put, v.admin); rec.Code != 204 {
+		t.Fatalf("put = %d", rec.Code)
+	}
+	if rec := do(t, v.h, "POST", "/api/settings/email/test", map[string]string{"to": "me@example.com"}, v.admin); rec.Code != 200 {
+		t.Fatalf("test send = %d %s", rec.Code, rec.Body)
+	}
+	if msg := <-got; !strings.Contains(msg, "To: me@example.com") {
+		t.Fatalf("message = %s", msg)
+	}
+}

@@ -23,6 +23,8 @@ type Deps struct {
 	Box    *secrets.Box
 	Gate   *auth.SetupGate
 	Engine *engine.Engine
+	// Version is the running build, shown in Settings → About.
+	Version string
 	// NewProvider builds an adapter to verify credentials; defaults to provider.New.
 	NewProvider func(kind string, creds json.RawMessage) (provider.Updater, error)
 }
@@ -75,6 +77,12 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/invites/{id}", s.requireAdmin(s.handleDeleteInvite))
 	mux.HandleFunc("GET /api/invites/{token}/check", s.handleInviteCheck)
 	mux.HandleFunc("POST /api/invites/{token}/accept", s.handleInviteAccept)
+	mux.HandleFunc("GET /api/settings/email", s.requireAdmin(s.handleGetEmail))
+	mux.HandleFunc("PUT /api/settings/email", s.requireAdmin(s.handlePutEmail))
+	mux.HandleFunc("DELETE /api/settings/email", s.requireAdmin(s.handleDeleteEmail))
+	mux.HandleFunc("POST /api/settings/email/test", s.requireAdmin(s.handleTestEmail))
+	mux.HandleFunc("GET /api/about", s.requireUser(s.handleAbout))
+	mux.HandleFunc("POST /api/welcome/seen", s.requireUser(s.handleWelcomeSeen))
 	mux.HandleFunc("GET /api/dashboard", s.requireUser(s.handleDashboard))
 	mux.HandleFunc("GET /api/sessions", s.requireUser(s.handleListSessions))
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.requireUser(s.handleRevokeSession))

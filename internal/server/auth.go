@@ -27,10 +27,12 @@ type userJSON struct {
 	Email        string `json:"email,omitempty"`
 	Role         string `json:"role"`
 	AvatarSource string `json:"avatarSource"`
+	// Welcome is true until the account has seen the welcome animation once.
+	Welcome bool `json:"welcome"`
 }
 
 func toUserJSON(u db.User) userJSON {
-	return userJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.AvatarSource}
+	return userJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.AvatarSource, !u.WelcomedAt.Valid}
 }
 
 // dummyHash makes unknown-user logins cost as much as known-user ones.
@@ -140,3 +142,8 @@ func (s *Server) needsSetup(r *http.Request) (bool, error) {
 var errAlreadySetUp = errors.New("already set up")
 
 func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }
+
+func (s *Server) handleWelcomeSeen(w http.ResponseWriter, r *http.Request, u db.User) {
+	s.Q.MarkWelcomed(r.Context(), db.MarkWelcomedParams{WelcomedAt: sqlNull(now()), ID: u.ID})
+	w.WriteHeader(http.StatusNoContent)
+}

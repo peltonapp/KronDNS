@@ -77,6 +77,17 @@ func (q *Queries) CountHosts(ctx context.Context, userID int64) (int64, error) {
 	return count, err
 }
 
+const countProviders = `-- name: CountProviders :one
+SELECT COUNT(*) FROM providers WHERE user_id = ?
+`
+
+func (q *Queries) CountProviders(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countProviders, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRecordsForProvider = `-- name: CountRecordsForProvider :one
 SELECT COUNT(*) FROM records WHERE provider_id = ?
 `

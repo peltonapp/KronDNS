@@ -101,7 +101,7 @@ func run() error {
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(spa, server.Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng}),
+		Handler:           server.New(spa, server.Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
