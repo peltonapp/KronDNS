@@ -98,3 +98,49 @@ func (q *Queries) GetUserByLogin(ctx context.Context, username string) (User, er
 	)
 	return i, err
 }
+
+const updateUserPassword = `-- name: UpdateUserPassword :exec
+UPDATE users SET password_hash = ? WHERE id = ?
+`
+
+type UpdateUserPasswordParams struct {
+	PasswordHash string
+	ID           int64
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserPassword, arg.PasswordHash, arg.ID)
+	return err
+}
+
+const updateUserProfile = `-- name: UpdateUserProfile :one
+UPDATE users SET display_name = ?, email = ?, avatar_source = ? WHERE id = ? RETURNING id, username, email, display_name, password_hash, role, avatar_source, created_at
+`
+
+type UpdateUserProfileParams struct {
+	DisplayName  string
+	Email        sql.NullString
+	AvatarSource string
+	ID           int64
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, updateUserProfile,
+		arg.DisplayName,
+		arg.Email,
+		arg.AvatarSource,
+		arg.ID,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.Role,
+		&i.AvatarSource,
+		&i.CreatedAt,
+	)
+	return i, err
+}

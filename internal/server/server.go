@@ -49,6 +49,10 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.handleMe))
+	mux.HandleFunc("PATCH /api/profile", s.requireUser(s.handleUpdateProfile))
+	mux.HandleFunc("POST /api/profile/password", s.requireUser(s.handleChangePassword))
+	mux.HandleFunc("GET /api/settings/instance", s.requireAdmin(s.handleGetInstance))
+	mux.HandleFunc("PUT /api/settings/instance", s.requireAdmin(s.handlePutInstance))
 	mux.HandleFunc("GET /api/avatar/{id}", s.requireUser(s.handleAvatar))
 
 	// Unknown API paths must not fall through to the SPA.

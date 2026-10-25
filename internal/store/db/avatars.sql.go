@@ -10,6 +10,15 @@ import (
 	"database/sql"
 )
 
+const deleteAvatarCache = `-- name: DeleteAvatarCache :exec
+DELETE FROM avatar_cache WHERE user_id = ?
+`
+
+func (q *Queries) DeleteAvatarCache(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAvatarCache, userID)
+	return err
+}
+
 const getAvatarCache = `-- name: GetAvatarCache :one
 SELECT user_id, data, content_type, fetched_at FROM avatar_cache WHERE user_id = ?
 `

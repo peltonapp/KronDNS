@@ -163,3 +163,74 @@ func TestCrossOriginPostRejected(t *testing.T) {
 		t.Fatalf("cross-origin POST = %d", rec.Code)
 	}
 }
+
+func setupAdmin(t *testing.T, h http.Handler, gate *auth.SetupGate) *http.Cookie {
+	t.Helper()
+	rec := do(t, h, "POST", "/api/setup/verify", map[string]string{"code": gate.Code()})
+	rec = do(t, h, "POST", "/api/setup/complete", validSetup(), cookie(rec, setupCookie))
+	sess := cookie(rec, sessionCookie)
+	if rec.Code != 201 || sess == nil {
+		t.Fatalf("setup = %d %s", rec.Code, rec.Body)
+	}
+	return sess
+}
+
+func TestProfileAndPassword(t *testing.T) {
+	h, gate := newTestServer(t)
+	sess := setupAdmin(t, h, gate)
+
+	// A second device signed in with the same account.
+	rec := do(t, h, "POST", "/api/auth/login", map[string]string{"login": "arne", "password": "correct horse battery"})
+	other := cookie(rec, sessionCookie)
+
+	rec = do(t, h, "PATCH", "/api/profile", map[string]any{"displayName": "A", "email": "", "gravatar": true}, sess)
+	if rec.Code != 422 {
+		t.Fatalf("gravatar without email = %d", rec.Code)
+	}
+	rec = do(t, h, "PATCH", "/api/profile", map[string]any{"displayName": "Arne R", "email": "new@example.com", "gravatar": false}, sess)
+	if rec.Code != 200 {
+		t.Fatalf("profile = %d %s", rec.Code, rec.Body)
+	}
+
+	if rec := do(t, h, "POST", "/api/profile/password", map[string]string{"current": "nope", "new": "another long passphrase"}, sess); rec.Code != 422 {
+		t.Fatalf("wrong current = %d", rec.Code)
+	}
+	if rec := do(t, h, "POST", "/api/profile/password", map[string]string{"current": "correct horse battery", "new": "short"}, sess); rec.Code != 422 {
+		t.Fatalf("weak new = %d", rec.Code)
+	}
+	if rec := do(t, h, "POST", "/api/profile/password", map[string]string{"current": "correct horse battery", "new": "another long passphrase"}, sess); rec.Code != 204 {
+		t.Fatalf("change = %d", rec.Code)
+	}
+	if rec := do(t, h, "GET", "/api/auth/me", nil, sess); rec.Code != 200 {
+		t.Fatal("current session must survive a password change")
+	}
+	if rec := do(t, h, "GET", "/api/auth/me", nil, other); rec.Code != 401 {
+		t.Fatal("other sessions must be revoked on password change")
+	}
+	if rec := do(t, h, "POST", "/api/auth/login", map[string]string{"login": "arne", "password": "another long passphrase"}); rec.Code != 200 {
+		t.Fatal("new password does not work")
+	}
+}
+
+func TestInstanceSettingsAdminOnly(t *testing.T) {
+	h, gate := newTestServer(t)
+	sess := setupAdmin(t, h, gate)
+
+	rec := do(t, h, "GET", "/api/settings/instance", nil, sess)
+	var got instanceSettings
+	json.Unmarshal(rec.Body.Bytes(), &got)
+	if rec.Code != 200 || got.Name != "Home" || got.SignupMode != "invite" {
+		t.Fatalf("get = %d %+v", rec.Code, got)
+	}
+	got.Name, got.SignupMode, got.UpdateCheck = "Lab", "closed", true
+	if rec := do(t, h, "PUT", "/api/settings/instance", got, sess); rec.Code != 200 {
+		t.Fatalf("put = %d %s", rec.Code, rec.Body)
+	}
+	got.SignupMode = "open"
+	if rec := do(t, h, "PUT", "/api/settings/instance", got, sess); rec.Code != 422 {
+		t.Fatalf("open signup accepted: %d", rec.Code)
+	}
+	if rec := do(t, h, "GET", "/api/settings/instance", nil); rec.Code != 401 {
+		t.Fatalf("anonymous = %d", rec.Code)
+	}
+}

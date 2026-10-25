@@ -10,3 +10,6 @@ DELETE FROM sessions WHERE id_hash = ?;
 
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at <= ?;
+
+-- name: DeleteOtherSessions :exec
+DELETE FROM sessions WHERE user_id = ? AND id_hash != ?;
