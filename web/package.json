@@ -11,8 +11,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.mts"
   },
   "devDependencies": {
-    "@sveltejs/adapter-static": "^3.0.0",
-    "@sveltejs/kit": "^2.0.0",
+    "@sveltejs/adapter-static": "^4.0.0",
+    "@sveltejs/kit": "^3.1.0",
     "@sveltejs/vite-plugin-svelte": "^4.0.0",
     "@types/node": "^26.6.5",
     "svelte": "^5.0.0",
