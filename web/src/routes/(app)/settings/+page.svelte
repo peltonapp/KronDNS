@@ -1,21 +1,22 @@
 <script lang="ts">
+	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
-	import { confirmDialog } from '$lib/dialog.svelte';
-	import Badge from '$lib/Badge.svelte';
+	import { confirmDialog } from '#lib/dialog.svelte';
+	import Badge from '#lib/Badge.svelte';
 	import IconDevices from '@tabler/icons-svelte/icons/device-desktop';
-	import { api, ApiError, type User } from '$lib/api';
-	import Button from '$lib/Button.svelte';
-	import Field from '$lib/Field.svelte';
-	import GravatarPreview from '$lib/GravatarPreview.svelte';
-	import Modal from '$lib/Modal.svelte';
-	import PasswordMeter from '$lib/PasswordMeter.svelte';
-	import Toggle from '$lib/Toggle.svelte';
+	import { api, ApiError, type User } from '#lib/api';
+	import Button from '#lib/Button.svelte';
+	import Field from '#lib/Field.svelte';
+	import GravatarPreview from '#lib/GravatarPreview.svelte';
+	import Modal from '#lib/Modal.svelte';
+	import PasswordMeter from '#lib/PasswordMeter.svelte';
+	import Toggle from '#lib/Toggle.svelte';
 	import { fade } from 'svelte/transition';
-	import '$lib/settings.css';
-	import AboutTab from '$lib/settings/AboutTab.svelte';
-	import DetectionTab from '$lib/settings/DetectionTab.svelte';
-	import EmailTab from '$lib/settings/EmailTab.svelte';
-	import WebhooksTab from '$lib/settings/WebhooksTab.svelte';
+	import '#lib/settings.css';
+	import AboutTab from '#lib/settings/AboutTab.svelte';
+	import DetectionTab from '#lib/settings/DetectionTab.svelte';
+	import EmailTab from '#lib/settings/EmailTab.svelte';
+	import WebhooksTab from '#lib/settings/WebhooksTab.svelte';
 
 	let { data } = $props();
 	const user = $derived(data.user as User);
@@ -331,14 +332,14 @@
 <Modal open={pwOpen} title="Change password" onclose={() => (pwOpen = false)}>
 	<form id="pwform" onsubmit={changePassword}>
 		<Field label="Current password" error={pwErr?.field === 'current' ? pwErr.msg : ''}>
-			<input class="input" type="password" bind:value={current} autocomplete="current-password" required />
+			<PasswordInput bind:value={current} autocomplete="current-password" required />
 		</Field>
 		<Field label="New password" error={pwErr?.field === 'new' ? pwErr.msg : ''}>
-			<input class="input" type="password" bind:value={next} autocomplete="new-password" required />
+			<PasswordInput bind:value={next} autocomplete="new-password" required showLength />
 		</Field>
 		<PasswordMeter password={next} userInputs={[user.username, user.email ?? '', user.displayName]} />
 		<Field label="Confirm new password" error={pwErr?.field === 'confirm' ? pwErr.msg : ''}>
-			<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
+			<PasswordInput bind:value={confirm} autocomplete="new-password" required />
 		</Field>
 		{#if pwErr && !pwErr.field}<p class="err" role="alert">{pwErr.msg}</p>{/if}
 	</form>

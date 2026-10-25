@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { api } from '$lib/api';
-	import Button from '$lib/Button.svelte';
+	import { api } from '#lib/api';
+	import Button from '#lib/Button.svelte';
+	import Logo from '#lib/Logo.svelte';
 	import IconScale from '@tabler/icons-svelte/icons/license';
+	import IconPlay from '@tabler/icons-svelte/icons/player-play';
 	import LicensesModal from './LicensesModal.svelte';
 
 	let version = $state('');
@@ -13,6 +15,7 @@
 
 <section>
 	<div class="about">
+		<div class="mark"><Logo size={96} intro label="KronDNS logo" /></div>
 		<h2>KronDNS</h2>
 		<p>Self-hosted dynamic DNS that keeps your records up to date.</p>
 	</div>
@@ -25,6 +28,7 @@
 		</dl>
 		<div class="row">
 			<Button variant="secondary" onclick={() => (open = true)}><IconScale size={18} /> Open source licenses</Button>
+			<Button variant="secondary" href="/animation"><IconPlay size={18} /> Replay welcome animation</Button>
 		</div>
 	</div>
 </section>
@@ -32,6 +36,9 @@
 <LicensesModal {open} onclose={() => (open = false)} />
 
 <style>
+	.mark {
+		margin-bottom: 0.75rem;
+	}
 	dl {
 		display: grid;
 		grid-template-columns: max-content 1fr;

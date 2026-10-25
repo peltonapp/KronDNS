@@ -1,10 +1,11 @@
 <script lang="ts">
+	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
-	import { api, ApiError } from '$lib/api';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Field from '$lib/Field.svelte';
-	import Logo from '$lib/Logo.svelte';
+	import { api, ApiError } from '#lib/api';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Field from '#lib/Field.svelte';
+	import Logo from '#lib/Logo.svelte';
 
 	let login = $state('');
 	let password = $state('');
@@ -35,7 +36,7 @@
 				<input class="input" bind:value={login} autocomplete="username" required />
 			</Field>
 			<Field label="Password" {error}>
-				<input class="input" type="password" bind:value={password} autocomplete="current-password" required />
+				<PasswordInput bind:value={password} autocomplete="current-password" required />
 			</Field>
 			<Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
 		</form>

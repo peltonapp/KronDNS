@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Button from '$lib/Button.svelte';
-	import Badge from '$lib/Badge.svelte';
-	import Modal from '$lib/Modal.svelte';
+	import Button from '#lib/Button.svelte';
+	import Badge from '#lib/Badge.svelte';
+	import Modal from '#lib/Modal.svelte';
 	import IconSearch from '@tabler/icons-svelte/icons/search';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();

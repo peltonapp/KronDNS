@@ -4,6 +4,11 @@
 	// three.js bundle (~600 KB) is shipped. Check the original's license before release.
 	import { onMount } from 'svelte';
 
+	// The rings start in the middle and travel outwards at 0.75 screen-heights per second,
+	// so after `duration` milliseconds they have left the screen. The animation then
+	// stops on that last (nearly dark) frame instead of looping.
+	let { duration = 3400, onend }: { duration?: number; onend?: () => void } = $props();
+
 	let canvas: HTMLCanvasElement;
 
 	const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -59,21 +64,35 @@ void main(void) {
 			gl.uniform2f(uRes, canvas.width, canvas.height);
 		};
 		resize();
-		window.addEventListener('resize', resize);
 
 		// The original adds 0.05 per frame (60 fps) = 3 units per second.
 		const start = performance.now();
 		let raf = 0;
-		const frame = () => {
-			gl.uniform1f(uTime, 1 + ((performance.now() - start) / 1000) * 3);
+		let done = false;
+		const draw = (ms: number) => {
+			gl.uniform1f(uTime, 0.2 + (ms / 1000) * 3);
 			gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-			raf = requestAnimationFrame(frame);
+		};
+		const frame = () => {
+			const ms = Math.min(duration, performance.now() - start);
+			draw(ms);
+			if (ms < duration) raf = requestAnimationFrame(frame);
+			else {
+				done = true;
+				onend?.();
+			}
 		};
 		frame();
+		// A resize clears the canvas; redraw the frame we stopped on.
+		const redraw = () => {
+			resize();
+			if (done) draw(duration);
+		};
+		window.addEventListener('resize', redraw);
 
 		return () => {
 			cancelAnimationFrame(raf);
-			window.removeEventListener('resize', resize);
+			window.removeEventListener('resize', redraw);
 			gl.getExtension('WEBGL_lose_context')?.loseContext();
 		};
 	});

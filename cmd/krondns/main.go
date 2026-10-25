@@ -23,8 +23,9 @@ import (
 	"github.com/TRC-Loop/krondns/web"
 )
 
-// version is set at build time: -ldflags "-X main.version=v1.2.3".
-var version = "dev"
+// version is set at build time: -ldflags "-X main.version=1.2.3". Anything else is
+// a development build.
+var version = "0.0.0-indev" // keep equal to version.Dev
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {

@@ -1,15 +1,16 @@
 <script lang="ts">
+	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiError } from '$lib/api';
-	import { cleanUsername } from '$lib/format';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Field from '$lib/Field.svelte';
-	import Loader from '$lib/Loader.svelte';
-	import Logo from '$lib/Logo.svelte';
-	import FluidField from '$lib/FluidField.svelte';
-	import PasswordMeter from '$lib/PasswordMeter.svelte';
+	import { api, ApiError } from '#lib/api';
+	import { cleanUsername } from '#lib/format';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Field from '#lib/Field.svelte';
+	import Loader from '#lib/Loader.svelte';
+	import Logo from '#lib/Logo.svelte';
+	import FluidField from '#lib/FluidField.svelte';
+	import PasswordMeter from '#lib/PasswordMeter.svelte';
 
 	const token = page.params.token;
 
@@ -78,10 +79,10 @@
 					<input class="input" type="email" bind:value={email} readonly={!!lockedEmail} />
 				</Field>
 				<Field label="Password" error={err?.field === 'password' ? err.msg : ''}>
-					<input class="input" type="password" bind:value={password} autocomplete="new-password" required />
+					<PasswordInput bind:value={password} autocomplete="new-password" required showLength />
 				</Field>
 				<Field label="Confirm password" error={err?.field === 'confirm' ? err.msg : ''}>
-					<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
+					<PasswordInput bind:value={confirm} autocomplete="new-password" required />
 				</Field>
 				<PasswordMeter {password} userInputs={[username, email]} />
 				{#if err && !err.field}<p class="error" role="alert">{err.msg}</p>{/if}

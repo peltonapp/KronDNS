@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Loader from '$lib/Loader.svelte';
-	import Logo from '$lib/Logo.svelte';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Loader from '#lib/Loader.svelte';
+	import Logo from '#lib/Logo.svelte';
 </script>
 
 <main>

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { api, ApiError } from '$lib/api';
-	import { confirmDialog } from '$lib/dialog.svelte';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import CredentialModal, { type Credential, type Kind } from '$lib/CredentialModal.svelte';
-	import EmptyState from '$lib/EmptyState.svelte';
-	import Loader from '$lib/Loader.svelte';
-	import SortSelect from '$lib/SortSelect.svelte';
+	import { api, ApiError } from '#lib/api';
+	import { confirmDialog } from '#lib/dialog.svelte';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import CredentialModal, { type Credential, type Kind } from '#lib/CredentialModal.svelte';
+	import EmptyState from '#lib/EmptyState.svelte';
+	import Loader from '#lib/Loader.svelte';
+	import SortSelect from '#lib/SortSelect.svelte';
 	import IconPlug from '@tabler/icons-svelte/icons/plug-connected';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';

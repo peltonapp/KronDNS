@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { api, ApiError } from '$lib/api';
-	import { ago } from '$lib/time';
-	import Badge from '$lib/Badge.svelte';
-	import BarChart from '$lib/BarChart.svelte';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Loader from '$lib/Loader.svelte';
+	import { api, ApiError } from '#lib/api';
+	import { ago } from '#lib/time';
+	import Badge from '#lib/Badge.svelte';
+	import BarChart from '#lib/BarChart.svelte';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Loader from '#lib/Loader.svelte';
 	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconCheck from '@tabler/icons-svelte/icons/check';
 

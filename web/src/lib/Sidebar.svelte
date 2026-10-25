@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, type User } from '$lib/api';
-	import Logo from '$lib/Logo.svelte';
+	import { api, type User } from '#lib/api';
+	import Logo from '#lib/Logo.svelte';
 	import IconDashboard from '@tabler/icons-svelte/icons/layout-dashboard';
 	import IconSettings from '@tabler/icons-svelte/icons/settings';
 	import IconWorld from '@tabler/icons-svelte/icons/world';
@@ -24,6 +24,7 @@
 
 	// A raised key slides between the items instead of the highlight jumping.
 	let nav: HTMLElement;
+	let logo: Logo | undefined;
 	let pill = $state({ top: 0, height: 0, show: false, animate: false });
 	let placed = false; // plain variable: reading it must not make the effect depend on `pill`
 	const activeIndex = $derived(items.findIndex((i) => active(i.href)));
@@ -58,7 +59,9 @@
 </script>
 
 <aside>
-	<a class="brand" href="/" onclick={onNavigate}><Logo size={34} /><strong>KronDNS</strong></a>
+	<a class="brand" href="/" onclick={onNavigate} onpointerenter={() => logo?.play()} onfocus={() => logo?.play()}>
+		<Logo bind:this={logo} size={34} hover={false} /><strong>KronDNS</strong>
+	</a>
 
 	<nav aria-label="Main" bind:this={nav}>
 		<span class="pill" class:animate={pill.animate} style="transform: translateY({pill.top}px); height: {pill.height}px; opacity: {pill.show ? 1 : 0}" aria-hidden="true"></span>
@@ -148,7 +151,7 @@
 		transform: translateX(2px);
 	}
 	.item:hover :global(svg) {
-		transform: scale(1.15) rotate(-6deg);
+		transform: scale(1.15);
 	}
 	.item:active {
 		transform: translateY(1px) scale(0.99);

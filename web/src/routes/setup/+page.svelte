@@ -1,18 +1,19 @@
 <script lang="ts">
+	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { fly } from 'svelte/transition';
-	import { api, ApiError } from '$lib/api';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Field from '$lib/Field.svelte';
-	import Loader from '$lib/Loader.svelte';
-	import Toggle from '$lib/Toggle.svelte';
-	import GravatarPreview from '$lib/GravatarPreview.svelte';
-	import { cleanUsername, formatSetupCode } from '$lib/format';
-	import Logo from '$lib/Logo.svelte';
-	import FluidField from '$lib/FluidField.svelte';
-	import PasswordMeter from '$lib/PasswordMeter.svelte';
-	import Select from '$lib/Select.svelte';
+	import { api, ApiError } from '#lib/api';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Field from '#lib/Field.svelte';
+	import Loader from '#lib/Loader.svelte';
+	import Toggle from '#lib/Toggle.svelte';
+	import GravatarPreview from '#lib/GravatarPreview.svelte';
+	import { cleanUsername, formatSetupCode } from '#lib/format';
+	import Logo from '#lib/Logo.svelte';
+	import FluidField from '#lib/FluidField.svelte';
+	import PasswordMeter from '#lib/PasswordMeter.svelte';
+	import Select from '#lib/Select.svelte';
 
 	let { data } = $props();
 
@@ -239,10 +240,10 @@
 								</Field>
 							{:else if step === 'password'}
 								<Field label="Password" error={err('password')}>
-									<input class="input" type="password" bind:value={password} autocomplete="new-password" />
+									<PasswordInput bind:value={password} autocomplete="new-password" showLength />
 								</Field>
 								<Field label="Confirm password" error={err('confirm')}>
-									<input class="input" type="password" bind:value={confirm} autocomplete="new-password" />
+									<PasswordInput bind:value={confirm} autocomplete="new-password" />
 								</Field>
 								<PasswordMeter {password} userInputs={[username, email]} />
 							{:else if step === 'avatar'}
@@ -282,7 +283,7 @@
 							{:else if step === 'smtpAuth'}
 								<p class="lead">Leave empty if the server needs no login. The password is stored encrypted.</p>
 								<Field label="Username"><input class="input" bind:value={smtp.username} autocomplete="off" /></Field>
-								<Field label="Password"><input class="input" type="password" bind:value={smtp.password} autocomplete="new-password" /></Field>
+								<Field label="Password"><PasswordInput bind:value={smtp.password} autocomplete="new-password" /></Field>
 							{:else if step === 'smtpFrom'}
 								<Field label="From address" error={err('smtp')}>
 									<input class="input" type="email" bind:value={smtp.from} />

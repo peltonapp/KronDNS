@@ -1,18 +1,19 @@
 <script lang="ts">
+	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto } from '$app/navigation';
-	import { api, ApiError } from '$lib/api';
-	import { confirmDialog } from '$lib/dialog.svelte';
-	import { cleanUsername } from '$lib/format';
-	import Badge from '$lib/Badge.svelte';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Field from '$lib/Field.svelte';
-	import Loader from '$lib/Loader.svelte';
-	import Modal from '$lib/Modal.svelte';
-	import Select from '$lib/Select.svelte';
-	import SortSelect from '$lib/SortSelect.svelte';
-	import PasswordMeter from '$lib/PasswordMeter.svelte';
-	import Toggle from '$lib/Toggle.svelte';
+	import { api, ApiError } from '#lib/api';
+	import { confirmDialog } from '#lib/dialog.svelte';
+	import { cleanUsername } from '#lib/format';
+	import Badge from '#lib/Badge.svelte';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Field from '#lib/Field.svelte';
+	import Loader from '#lib/Loader.svelte';
+	import Modal from '#lib/Modal.svelte';
+	import Select from '#lib/Select.svelte';
+	import SortSelect from '#lib/SortSelect.svelte';
+	import PasswordMeter from '#lib/PasswordMeter.svelte';
+	import Toggle from '#lib/Toggle.svelte';
 	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconUserPlus from '@tabler/icons-svelte/icons/user-plus';
@@ -212,7 +213,7 @@
 			<input class="input" type="email" bind:value={nu.email} />
 		</Field>
 		<Field label="Password" hint="They can change it later." error={nuErr?.field === 'password' ? nuErr.msg : ''}>
-			<input class="input" type="password" bind:value={nu.password} autocomplete="new-password" required />
+			<PasswordInput bind:value={nu.password} autocomplete="new-password" required showLength />
 		</Field>
 		<PasswordMeter password={nu.password} userInputs={[nu.username, nu.email, nu.displayName]} />
 		<Field label="Role">

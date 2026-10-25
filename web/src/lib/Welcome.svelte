@@ -1,100 +1,95 @@
 <script lang="ts">
 	// Full-screen welcome, shown once per account. Seven long lines (the rows of the
-	// logo) are cut in two and shrink into the K, which then rises while the shader
-	// backdrop, the welcome text and finally the button fade in.
+	// logo) are cut in two and shrink into the K, which then rises while the ring shader,
+	// the welcome text and finally the button fade in; a glassy melody plays along.
+	//
+	// "Continue" runs it backwards: everything fades out, the K sinks back to the middle
+	// and becomes a solid block, the block splits into lines, the lines fold into a dot
+	// and the screen fades into the dashboard underneath.
 	import { onMount } from 'svelte';
+	import IconVolume from '@tabler/icons-svelte/icons/volume';
+	import IconVolumeOff from '@tabler/icons-svelte/icons/volume-off';
 	import BlurText from './BlurText.svelte';
 	import Button from './Button.svelte';
 	import ShaderAnimation from './ShaderAnimation.svelte';
+	import { createChime, setSoundEnabled, soundEnabled } from './chime';
+	import { EXIT, EXIT_END, INTRO_END, LINES_AT, SCENE, SCENE_END, clamp, inOut, krows, out } from './kgeom';
 
-	let { title, subtitle = '', onDone }: { title: string; subtitle?: string; onDone: () => void } = $props();
+	let {
+		title,
+		subtitle = '',
+		onSeen,
+		onDone
+	}: {
+		title: string;
+		subtitle?: string;
+		/** Called when Continue is pressed, so the server can remember the welcome was seen. */
+		onSeen?: () => void;
+		/** Called when the exit has finished and the overlay can go. */
+		onDone: () => void;
+	} = $props();
 
-	// Logo geometry (see Logo.svelte): rows 12 apart, bars 8 tall, K spans x 14..94.
-	const ROWS = 7;
-	const armX = [72, 62, 52, 42, 52, 62, 72];
-	const LEFT = 14;
-	const RIGHT = 94;
-	const MID = (LEFT + RIGHT) / 2;
+	const T = SCENE;
+	const END = SCENE_END;
+	const X = EXIT;
+	const X_END = EXIT_END;
 
-	// Timeline in milliseconds. Each row starts a little after the one below it, so the
-	// whole thing reads as a wave travelling from the bottom up.
-	const T = {
-		draw: [0, 650],
-		cut: [1350, 1700],
-		shrink: [1650, 2350],
-		rise: [2750, 3450],
-		shader: [3000, 4100],
-		text: [3450, 4050],
-		button: [4050, 4550]
-	} as const;
-	const STAGGER = { draw: 70, cut: 55, shrink: 60 };
-	const END = 4600;
-
-	let t = $state(0);
+	type Span = readonly [number, number];
+	let t = $state(0); // intro clock
+	let x = $state<number | null>(null); // exit clock, once Continue was pressed
 	let stackH = $state(0);
 	let btn = $state<HTMLElement | null>(null);
+	let sound = $state(soundEnabled());
+	const chime = createChime();
 
-	const clamp = (x: number) => Math.min(1, Math.max(0, x));
-	const range = ([a, b]: readonly [number, number]) => clamp((t - a) / (b - a));
-	const inOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
-	const out = (x: number) => 1 - (1 - x) ** 3;
-	// Slight overshoot, so the pieces snap into the K.
-	const back = (x: number) => 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2;
-	// Row 6 (bottom) goes first.
-	const delay = (i: number, step: number) => (ROWS - 1 - i) * step;
-	const rowP = (i: number, [a, b]: readonly [number, number], step: number) => clamp((t - a - delay(i, step)) / (b - a));
+	const at = (clock: number, [a, b]: Span) => clamp((clock - a) / (b - a));
+	const exiting = $derived(x !== null);
+	const xr = (s: Span) => at(x ?? 0, s);
 
-	const rise = $derived(inOut(range(T.rise)));
-	const shaderP = $derived(range(T.shader));
-	const textP = $derived(out(range(T.text)));
-	const buttonP = $derived(out(range(T.button)));
+	const fade = $derived(inOut(xr(X.fade)));
+	const rise = $derived(x === null ? inOut(at(t, T.rise)) : 1 - inOut(xr(X.derise)));
+	const shaderP = $derived(at(t, T.shader) * (1 - fade));
+	const textP = $derived(out(at(t, T.text)) * (1 - fade));
+	const buttonP = $derived(out(at(t, T.button)) * (1 - fade));
+	const screenP = $derived(x === null ? 1 : 1 - inOut(xr(X.overlay)));
 
-	// Per-row geometry for the current time.
-	const rows = $derived(
-		Array.from({ length: ROWS }, (_, i) => {
-			const cy = 14 + i * 12;
-			// 1. The line grows out of a dot in the middle, rising a few units as it goes.
-			const dp = out(rowP(i, T.draw, STAGGER.draw));
-			const full = (RIGHT - LEFT) * dp;
-			const h = 8 * (0.35 + 0.65 * dp);
-			const lift = (1 - dp) * 7;
-			const base = { y: cy - h / 2 + lift, h, opacity: Math.min(1, dp * 3) };
-			if (dp < 1 || t < T.cut[0] + delay(i, STAGGER.cut)) {
-				return { ...base, sx: MID - full / 2, sw: full, ax: 0, aw: 0, one: true };
-			}
-			// 2. The line is carved in two, with a gap opening in the middle.
-			const gap = 7 * inOut(rowP(i, T.cut, STAGGER.cut));
-			const half = (RIGHT - LEFT) / 2 - gap / 2;
-			// 3. Both halves are cut down to the K's bar length.
-			const sp = back(rowP(i, T.shrink, STAGGER.shrink));
-			const armStart = MID + gap / 2;
-			return {
-				...base,
-				sx: LEFT,
-				sw: half + (22 - half) * sp,
-				ax: armStart + (armX[i] - armStart) * sp,
-				aw: half + (22 - half) * sp,
-				one: false
-			};
-		})
-	);
+	const rects = $derived.by(() => {
+		if (x === null) return krows(Math.min(t, INTRO_END));
+		if (x < X.collapse[0]) {
+			const block = inOut(xr(X.block));
+			return krows(INTRO_END, block, block * (1 - inOut(xr(X.split))));
+		}
+		return krows(LINES_AT * (1 - inOut(xr(X.collapse))));
+	});
 
 	const logoStyle = $derived(
 		`transform: translateY(${((stackH - 96) / 2) * (1 - rise)}px) scale(${1 + 1.4 * (1 - rise)}); transform-origin: center;`
 	);
 
 	let raf = 0;
+	let t0 = 0;
+	let x0 = 0;
+	function tick() {
+		const now = performance.now();
+		if (x === null) {
+			t = Math.min(END, now - t0);
+			if (t < END) raf = requestAnimationFrame(tick);
+		} else {
+			x = Math.min(X_END, now - x0);
+			if (x < X_END) raf = requestAnimationFrame(tick);
+			else onDone();
+		}
+	}
+
 	onMount(() => {
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			onSeen?.();
 			onDone();
 			return;
 		}
-		const t0 = performance.now();
-		const tick = () => {
-			t = Math.min(END, performance.now() - t0);
-			if (t < END) raf = requestAnimationFrame(tick);
-		};
+		t0 = performance.now();
 		raf = requestAnimationFrame(tick);
+		if (sound) void chime.intro(title.split(' ').length);
 		const key = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') skip();
 		};
@@ -102,41 +97,70 @@
 		return () => {
 			cancelAnimationFrame(raf);
 			window.removeEventListener('keydown', key);
+			chime.close();
 		};
 	});
+
 	let skipped = $state(false);
 	function skip() {
+		if (x !== null) {
+			// Skipping the exit: straight to the dashboard.
+			cancelAnimationFrame(raf);
+			x = X_END;
+			onDone();
+			return;
+		}
+		if (t >= END) return;
 		cancelAnimationFrame(raf);
 		skipped = true;
 		t = END;
+		chime.stop();
 	}
+
+	function proceed() {
+		if (x !== null) return;
+		onSeen?.();
+		cancelAnimationFrame(raf);
+		t = END;
+		x0 = performance.now();
+		x = 0;
+		raf = requestAnimationFrame(tick);
+		if (sound) void chime.outro();
+	}
+
+	function toggleSound() {
+		sound = !sound;
+		setSoundEnabled(sound);
+		if (!sound) chime.stop();
+	}
+
 	// Move focus to the button once it appears.
 	$effect(() => {
-		if (buttonP >= 1) btn?.querySelector('button')?.focus();
+		if (buttonP >= 1 && !exiting) btn?.querySelector('button')?.focus();
 	});
 </script>
 
-<div class="welcome" role="dialog" aria-label="Welcome" onclick={() => t < END && skip()}>
-	{#if t >= 3000}
-		<div class="bg" style="opacity:{shaderP}"><ShaderAnimation /></div>
+<!-- Clicking anywhere skips the animation; the keyboard has Escape and the button. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<div class="welcome" role="dialog" tabindex="-1" aria-label="Welcome" style="opacity:{screenP}" onclick={skip}>
+	{#if t >= T.shader[0]}
+		<div class="bg" style="opacity:{shaderP}"><ShaderAnimation duration={3400} /></div>
 	{/if}
+	<button class="sound" type="button" onclick={(e) => { e.stopPropagation(); toggleSound(); }} aria-pressed={sound} aria-label={sound ? 'Mute sound' : 'Turn sound on'} title={sound ? 'Mute sound' : 'Turn sound on'} style="opacity:{1 - fade}">
+		{#if sound}<IconVolume size={20} />{:else}<IconVolumeOff size={20} />{/if}
+	</button>
 	<div class="stack">
 		<div class="content" bind:clientHeight={stackH}>
-		<svg class="logo" style={logoStyle} width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
-			{#each rows as r, i}
-				{#if r.sw > 0.1}
-					<rect x={r.sx} y={r.y} width={r.sw} height={r.h} rx={r.h / 2} opacity={r.opacity} />
-				{/if}
-				{#if !r.one && r.aw > 0.1}
-					<rect x={r.ax} y={r.y} width={r.aw} height={r.h} rx={r.h / 2} opacity={r.opacity} />
-				{/if}
-			{/each}
-		</svg>
-		<h1><BlurText text={title} play={t >= T.text[0]} instant={skipped} delay={140} stepDuration={0.45} /></h1>
-		{#if subtitle}<p style="opacity:{textP}">{subtitle}</p>{/if}
-		<div bind:this={btn} class="btn" style="opacity:{buttonP}; transform: translateY({(1 - buttonP) * 8}px)" inert={buttonP < 1}>
-			<Button onclick={(e: MouseEvent) => { e.stopPropagation(); onDone(); }}>Continue</Button>
-		</div>
+			<svg class="logo" style={logoStyle} width="96" height="96" viewBox="0 0 100 100" aria-hidden="true">
+				{#each rects as r}
+					<rect x={r.x} y={r.y} width={r.w} height={r.h} rx={r.rx} opacity={r.o} />
+				{/each}
+			</svg>
+			<h1 style="opacity:{1 - fade}"><BlurText text={title} play={t >= T.text[0]} instant={skipped} delay={140} stepDuration={0.45} /></h1>
+			{#if subtitle}<p style="opacity:{textP}">{subtitle}</p>{/if}
+			<div bind:this={btn} class="btn" style="opacity:{buttonP}; transform: translateY({(1 - buttonP) * 8}px)" inert={buttonP < 1 || exiting}>
+				<Button onclick={(e: MouseEvent) => { e.stopPropagation(); proceed(); }}>Continue</Button>
+			</div>
 		</div>
 	</div>
 </div>
@@ -152,6 +176,28 @@
 	.bg {
 		position: absolute;
 		inset: 0;
+	}
+	.sound {
+		position: absolute;
+		z-index: 2;
+		top: 1rem;
+		right: 1rem;
+		display: grid;
+		place-items: center;
+		padding: 0.55rem;
+		border: 0;
+		border-radius: 0.6rem;
+		background: hsl(0 0% 100% / 0.1);
+		color: hsl(0 0% 100% / 0.8);
+		cursor: pointer;
+	}
+	.sound:hover {
+		background: hsl(0 0% 100% / 0.18);
+		color: #fff;
+	}
+	.sound:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
 	}
 	.stack {
 		position: relative;

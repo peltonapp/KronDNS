@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Button from '$lib/Button.svelte';
-	import Card from '$lib/Card.svelte';
-	import Logo from '$lib/Logo.svelte';
+	import Button from '#lib/Button.svelte';
+	import Card from '#lib/Card.svelte';
+	import Logo from '#lib/Logo.svelte';
 
 	const copy: Record<number, string> = {
 		404: "This record doesn't exist in our zone.",

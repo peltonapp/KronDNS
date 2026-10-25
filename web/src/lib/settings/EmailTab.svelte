@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { api, ApiError } from '$lib/api';
-	import { confirmDialog } from '$lib/dialog.svelte';
-	import Button from '$lib/Button.svelte';
-	import Field from '$lib/Field.svelte';
-	import Select from '$lib/Select.svelte';
+	import PasswordInput from '#lib/PasswordInput.svelte';
+	import { api, ApiError } from '#lib/api';
+	import { confirmDialog } from '#lib/dialog.svelte';
+	import Button from '#lib/Button.svelte';
+	import Field from '#lib/Field.svelte';
+	import Select from '#lib/Select.svelte';
 
 	let { userEmail = '' }: { userEmail?: string } = $props();
 
@@ -83,7 +84,7 @@
 				<input class="input" bind:value={f.username} autocomplete="off" />
 			</Field>
 			<Field label="Password" hint={cfg?.hasPassword ? 'A password is saved. Leave empty to keep it.' : 'Stored encrypted.'}>
-				<input class="input" type="password" bind:value={f.password} autocomplete="new-password" placeholder={cfg?.hasPassword ? '••••••••' : ''} />
+				<PasswordInput bind:value={f.password} autocomplete="new-password" placeholder={cfg?.hasPassword ? '••••••••' : ''} />
 			</Field>
 			<Field label="From address" error={err?.field === 'from' ? err.msg : ''}>
 				<input class="input" type="email" bind:value={f.from} placeholder="krondns@example.com" required />

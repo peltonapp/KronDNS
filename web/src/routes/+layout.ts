@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import type { User } from '$lib/api';
+import type { User } from '#lib/api';
 
 export const ssr = false;
 export const prerender = false;

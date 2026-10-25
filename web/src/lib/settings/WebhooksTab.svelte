@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { api, ApiError } from '$lib/api';
-	import { confirmDialog } from '$lib/dialog.svelte';
-	import { ago } from '$lib/time';
-	import Badge from '$lib/Badge.svelte';
-	import Button from '$lib/Button.svelte';
-	import Field from '$lib/Field.svelte';
+	import { api, ApiError } from '#lib/api';
+	import { confirmDialog } from '#lib/dialog.svelte';
+	import { ago } from '#lib/time';
+	import Badge from '#lib/Badge.svelte';
+	import Button from '#lib/Button.svelte';
+	import Field from '#lib/Field.svelte';
 	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 

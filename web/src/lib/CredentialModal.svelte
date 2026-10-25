@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { api, ApiError } from '$lib/api';
-	import Button from '$lib/Button.svelte';
-	import Field from '$lib/Field.svelte';
-	import Modal from '$lib/Modal.svelte';
-	import Select from '$lib/Select.svelte';
+	import { api, ApiError } from '#lib/api';
+	import Button from '#lib/Button.svelte';
+	import Field from '#lib/Field.svelte';
+	import Modal from '#lib/Modal.svelte';
+	import Select from '#lib/Select.svelte';
 
 	export interface Kind { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }
 	export interface Credential { id: number; kind: string; name: string }

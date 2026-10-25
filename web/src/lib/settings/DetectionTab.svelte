@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { api, ApiError } from '$lib/api';
-	import Button from '$lib/Button.svelte';
-	import Field from '$lib/Field.svelte';
+	import { api, ApiError } from '#lib/api';
+	import Button from '#lib/Button.svelte';
+	import Field from '#lib/Field.svelte';
 
 	let https = $state('');
 	let stun = $state('');
