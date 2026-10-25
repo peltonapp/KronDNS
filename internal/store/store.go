@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -22,8 +23,7 @@ type Store struct {
 
 // Open opens the SQLite database in WAL mode and applies pending migrations.
 func Open(path string) (*Store, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)", path)
-	sqlDB, err := sql.Open("sqlite", dsn)
+	sqlDB, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +35,20 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// dsn builds a SQLite URI that survives Windows drive letters, backslashes and
+// characters that are special in URIs (file:C:\x\y.db would be misparsed).
+func dsn(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	p := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23", " ", "%20").Replace(filepath.ToSlash(abs))
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p // C:/dir/x.db -> /C:/dir/x.db
+	}
+	return "file://" + p + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 }
 
 func (s *Store) Close() error { return s.DB.Close() }
