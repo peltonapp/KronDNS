@@ -177,3 +177,18 @@ func (c *cloudflare) Update(ctx context.Context, rec Record, value string) error
 	})
 	return err
 }
+
+// ResolveZone tries the name and each parent in turn (home.example.co.uk,
+// example.co.uk, co.uk) and returns the first one the account has a zone for.
+func (c *cloudflare) ResolveZone(ctx context.Context, fqdn string) (string, error) {
+	labels := strings.Split(strings.TrimSuffix(strings.ToLower(fqdn), "."), ".")
+	for i := 0; i <= len(labels)-2; i++ {
+		cand := strings.Join(labels[i:], ".")
+		if _, err := c.zoneID(ctx, cand); err == nil {
+			return cand, nil
+		} else if pe, ok := err.(*Error); ok && (pe.Retryable || !strings.Contains(pe.Error(), "not found")) {
+			return "", err // auth or network trouble, not "no such zone"
+		}
+	}
+	return "", &Error{Err: fmt.Errorf("cloudflare: none of the zones in this account contains %s", fqdn)}
+}

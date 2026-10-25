@@ -15,7 +15,7 @@
 	const all = [
 		{ href: '/', label: 'Dashboard', icon: IconDashboard },
 		{ href: '/hosts', label: 'Hosts', icon: IconWorld },
-		{ href: '/providers', label: 'Providers', icon: IconPlug },
+		{ href: '/providers', label: 'Credentials', icon: IconPlug },
 		{ href: '/users', label: 'Users', icon: IconUsers, admin: true },
 		{ href: '/settings', label: 'Settings', icon: IconSettings }
 	];

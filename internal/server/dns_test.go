@@ -30,6 +30,13 @@ func (f fakeUpdater) Update(_ context.Context, r provider.Record, v string) erro
 }
 func (f fakeUpdater) Verify(context.Context) error { return f.verifyErr }
 
+func (f fakeUpdater) ResolveZone(_ context.Context, fqdn string) (string, error) {
+	if fqdn == "example.com" || strings.HasSuffix(fqdn, ".example.com") {
+		return "example.com", nil
+	}
+	return "", errors.New("no zone contains " + fqdn)
+}
+
 type dnsEnv struct {
 	h         http.Handler
 	eng       *engine.Engine
@@ -249,5 +256,88 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	// A non-admin cannot read or change instance settings.
 	if rec := do(t, v.h, "GET", "/api/settings/instance", nil, bob); rec.Code != 403 {
 		t.Fatalf("non-admin settings = %d", rec.Code)
+	}
+}
+
+func (v *dnsEnv) credential(t *testing.T) int64 {
+	t.Helper()
+	var p providerJSON
+	decodeInto(t, v.post(t, "/api/providers", map[string]any{"kind": "cloudflare", "name": "cf", "credentials": map[string]string{"apiToken": "t"}}, v.admin), &p)
+	return p.ID
+}
+
+func TestHostFromDomainCreatesRecordsAndFindsZone(t *testing.T) {
+	v := newDNSEnv(t)
+	pid := v.credential(t)
+
+	rec := v.post(t, "/api/hosts", map[string]any{"domain": "Home.Lab.Example.com.", "mode": "push", "providerId": pid, "types": []string{"A", "AAAA"}, "ttl": 300}, v.admin)
+	if rec.Code != 201 {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		Host    hostJSON
+		Records []recordJSON
+		Zone    string
+	}
+	decodeInto(t, rec, &out)
+	if out.Zone != "example.com" || out.Host.Name != "home.lab.example.com" || len(out.Records) != 2 {
+		t.Fatalf("response = %+v", out)
+	}
+	for _, r := range out.Records {
+		if r.Zone != "example.com" || r.Name != "home.lab.example.com" || r.TTL != 300 {
+			t.Fatalf("record = %+v", r)
+		}
+	}
+	// Reporting an address now updates both record types without any further setup.
+	var tok struct{ Token string }
+	decodeInto(t, v.post(t, "/api/hosts/"+itoa(out.Host.ID)+"/tokens", map[string]string{}, v.admin), &tok)
+	for _, ip := range []string{"203.0.113.5", "2001:db8::5"} {
+		r := httptest.NewRequest("POST", "/hook?ip="+ip, nil)
+		r.Header.Set("Authorization", "Bearer "+tok.Token)
+		r.RemoteAddr = "192.0.2.1:1"
+		v.h.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	if err := v.eng.Drain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(*v.calls) != 2 {
+		t.Fatalf("provider calls = %v", *v.calls)
+	}
+}
+
+func TestHostFromDomainValidation(t *testing.T) {
+	v := newDNSEnv(t)
+	pid := v.credential(t)
+	base := func() map[string]any {
+		return map[string]any{"domain": "home.example.com", "mode": "detect", "providerId": pid}
+	}
+	cases := map[string]func(map[string]any){
+		"not a domain":     func(m map[string]any) { m["domain"] = "nope" },
+		"unknown zone":     func(m map[string]any) { m["domain"] = "home.other.org" },
+		"wrong zone given": func(m map[string]any) { m["zone"] = "other.org" },
+		"foreign provider": func(m map[string]any) { m["providerId"] = 9999 },
+		"bad type":         func(m map[string]any) { m["types"] = []string{"MX"} },
+		"duplicate type":   func(m map[string]any) { m["types"] = []string{"A", "A"} },
+		"tiny ttl":         func(m map[string]any) { m["ttl"] = 5 },
+		"bad mode":         func(m map[string]any) { m["mode"] = "magic" },
+	}
+	for name, mutate := range cases {
+		body := base()
+		mutate(body)
+		if rec := v.post(t, "/api/hosts", body, v.admin); rec.Code != 422 {
+			t.Errorf("%s accepted: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	// Nothing was created by the failed attempts.
+	var hosts []hostJSON
+	decodeInto(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &hosts)
+	if len(hosts) != 0 {
+		t.Fatalf("failed requests left hosts behind: %+v", hosts)
+	}
+	if rec := v.post(t, "/api/hosts", base(), v.admin); rec.Code != 201 {
+		t.Fatalf("valid = %d %s", rec.Code, rec.Body)
+	}
+	if rec := v.post(t, "/api/hosts", base(), v.admin); rec.Code != 422 {
+		t.Fatalf("duplicate domain accepted: %d", rec.Code)
 	}
 }

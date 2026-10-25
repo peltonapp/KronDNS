@@ -1,37 +1,39 @@
 <script lang="ts">
 	import { api, ApiError } from '$lib/api';
+	import { confirmDialog } from '$lib/dialog.svelte';
 	import Badge from '$lib/Badge.svelte';
 	import Button from '$lib/Button.svelte';
 	import Card from '$lib/Card.svelte';
+	import CredentialModal, { type Credential, type Kind } from '$lib/CredentialModal.svelte';
 	import Field from '$lib/Field.svelte';
 	import Loader from '$lib/Loader.svelte';
-	import { confirmDialog } from '$lib/dialog.svelte';
+	import Modal from '$lib/Modal.svelte';
+	import Toggle from '$lib/Toggle.svelte';
+	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
-	import IconCopy from '@tabler/icons-svelte/icons/copy';
 
-	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string }
-	interface Rec { id: number; hostId: number; providerId: number; zone: string; name: string; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
-	interface Provider { id: number; name: string }
+	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string }
+	interface Rec { id: number; hostId: number; providerId: number; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
 	interface Token { id: number; prefix: string; label: string; lastUsedAt?: string; revoked: boolean }
 
 	let hosts = $state<Host[] | null>(null);
 	let records = $state<Rec[]>([]);
-	let providers = $state<Provider[]>([]);
-	let tokens = $state<Record<number, Token[]>>({});
+	let creds = $state<Credential[]>([]);
+	let kinds = $state<Kind[]>([]);
 	let loadErr = $state('');
 
 	async function load() {
 		try {
-			[hosts, records, providers] = await Promise.all([
-				api<Host[]>('/api/hosts'), api<Rec[]>('/api/records'), api<Provider[]>('/api/providers')
+			[hosts, records, creds, kinds] = await Promise.all([
+				api<Host[]>('/api/hosts'), api<Rec[]>('/api/records'), api<Credential[]>('/api/providers'), api<Kind[]>('/api/providers/kinds')
 			]);
 			loadErr = '';
 		} catch (e) {
 			loadErr = e instanceof ApiError ? e.message : 'Could not load hosts';
 		}
 	}
-	// Status changes arrive from the background worker, so refresh periodically.
+	// Status changes come from the background worker, so refresh periodically.
 	$effect(() => {
 		load();
 		const t = setInterval(load, 5000);
@@ -39,122 +41,129 @@
 	});
 
 	const tone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' ? 'bad' : 'warn');
-	const pname = (id: number) => providers.find((p) => p.id === id)?.name ?? '?';
+	const credName = (id: number) => creds.find((c) => c.id === id)?.name ?? '?';
+	const origin = typeof location === 'undefined' ? '' : location.origin;
+	const copy = (s: string) => navigator.clipboard?.writeText(s);
 
 	// --- add host ---------------------------------------------------------
-	let addingHost = $state(false);
-	let hostName = $state('');
-	let hostMode = $state<'detect' | 'push'>('detect');
-	let hostErr = $state<{ field?: string; msg: string } | null>(null);
+	const NEW = '__new';
+	let addOpen = $state(false);
+	let credOpen = $state(false);
+	let f = $state({ domain: '', mode: 'detect' as 'detect' | 'push', kind: '', cred: '' as string | number, v4: true, v6: false, ttl: 120, zone: '' });
+	let needZone = $state(false);
+	let err = $state<{ field?: string; msg: string } | null>(null);
+	let busy = $state(false);
+	let created = $state<{ host: Host; token?: { token: string; prefix: string } } | null>(null);
 
-	async function addHost(e: Event) {
+	const credsOfKind = $derived(creds.filter((c) => c.kind === f.kind));
+
+	function openAdd() {
+		f = { domain: '', mode: 'detect', kind: kinds[0]?.id ?? '', cred: '', v4: true, v6: false, ttl: 120, zone: '' };
+		needZone = false;
+		err = null;
+		created = null;
+		addOpen = true;
+	}
+	// Choosing a provider pre-selects its first credential, if there is one.
+	function onKind() {
+		f.cred = credsOfKind[0]?.id ?? '';
+	}
+	function onCred() {
+		if (f.cred === NEW) {
+			f.cred = '';
+			credOpen = true;
+		}
+	}
+	async function credentialCreated(c: Credential) {
+		credOpen = false;
+		creds = await api<Credential[]>('/api/providers');
+		f.kind = c.kind;
+		f.cred = c.id;
+	}
+
+	async function submit(e: Event) {
 		e.preventDefault();
-		hostErr = null;
+		err = null;
+		const types = [f.v4 && 'A', f.v6 && 'AAAA'].filter(Boolean) as string[];
+		if (!f.cred) {
+			err = { field: 'providerId', msg: 'Choose a credential, or create one' };
+			return;
+		}
+		if (!types.length) {
+			err = { field: 'types', msg: 'Enable IPv4, IPv6 or both' };
+			return;
+		}
+		busy = true;
 		try {
-			await api('/api/hosts', { body: { name: hostName, mode: hostMode } });
-			addingHost = false;
-			hostName = '';
+			const body: Record<string, unknown> = {
+				domain: f.domain, mode: f.mode, providerId: Number(f.cred), types, ttl: Number(f.ttl)
+			};
+			if (f.zone.trim()) body.zone = f.zone.trim();
+			const r = await api<{ host: Host }>('/api/hosts', { body });
+			let token: { token: string; prefix: string } | undefined;
+			if (f.mode === 'push') token = await api(`/api/hosts/${r.host.id}/tokens`, { body: { label: 'default' } });
+			created = { host: r.host, token };
 			await load();
+			if (!token) addOpen = false;
 		} catch (x) {
-			hostErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
+			if (x instanceof ApiError) {
+				if (x.field === 'zone') needZone = true;
+				err = { field: x.field, msg: x.message };
+			} else err = { msg: 'Could not reach the server' };
+		} finally {
+			busy = false;
 		}
 	}
 
 	async function removeHost(h: Host) {
-		if (!(await confirmDialog({ title: `Delete "${h.name}"?`, message: 'Its records and tokens are removed from KronDNS. DNS records at your provider are not deleted.', confirmLabel: 'Delete', danger: true }))) return;
+		const ok = await confirmDialog({
+			title: `Delete ${h.name}?`,
+			message: 'Its records and tokens are removed from KronDNS. The DNS records at your provider are not deleted.',
+			confirmLabel: 'Delete', danger: true
+		});
+		if (!ok) return;
 		await api(`/api/hosts/${h.id}`, { method: 'DELETE' });
 		await load();
 	}
 
-	// --- add record -------------------------------------------------------
-	let recFor = $state<number | null>(null);
-	let rec = $state({ providerId: 0, zone: '', name: '', type: 'A', ttl: 120 });
-	let recErr = $state<{ field?: string; msg: string } | null>(null);
-
-	function openRecord(h: Host) {
-		recFor = h.id;
-		recErr = null;
-		rec = { providerId: providers[0]?.id ?? 0, zone: '', name: '', type: 'A', ttl: 120 };
-	}
-
-	async function addRecord(e: Event) {
-		e.preventDefault();
-		recErr = null;
-		try {
-			await api('/api/records', { body: { hostId: recFor, ...rec, ttl: Number(rec.ttl), providerId: Number(rec.providerId) } });
-			recFor = null;
-			await load();
-		} catch (x) {
-			recErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
-		}
-	}
-
-	async function removeRecord(r: Rec) {
-		if (!(await confirmDialog({ title: `Stop managing ${r.name}?`, message: 'The record at your provider stays as it is.', confirmLabel: 'Stop managing', danger: true }))) return;
-		await api(`/api/records/${r.id}`, { method: 'DELETE' });
-		await load();
-	}
-
-	// --- push tokens ------------------------------------------------------
-	let tokenFor = $state<number | null>(null);
-	let tokenLabel = $state('');
-	let fresh = $state<{ hostId: number; token: string; prefix: string } | null>(null);
+	// --- tokens -----------------------------------------------------------
+	let tokHost = $state<Host | null>(null);
+	let tokens = $state<Token[]>([]);
+	let tokLabel = $state('');
+	let fresh = $state<{ token: string; prefix: string } | null>(null);
 
 	async function openTokens(h: Host) {
-		tokenFor = tokenFor === h.id ? null : h.id;
-		if (tokenFor !== null) tokens[h.id] = await api<Token[]>(`/api/hosts/${h.id}/tokens`);
+		tokHost = h;
+		fresh = null;
+		tokLabel = '';
+		tokens = await api<Token[]>(`/api/hosts/${h.id}/tokens`);
 	}
-	async function createToken(h: Host) {
-		const t = await api<{ token: string; prefix: string }>(`/api/hosts/${h.id}/tokens`, { body: { label: tokenLabel } });
-		fresh = { hostId: h.id, ...t };
-		tokenLabel = '';
-		tokens[h.id] = await api<Token[]>(`/api/hosts/${h.id}/tokens`);
+	async function createToken(e: Event) {
+		e.preventDefault();
+		fresh = await api(`/api/hosts/${tokHost!.id}/tokens`, { body: { label: tokLabel } });
+		tokLabel = '';
+		tokens = await api<Token[]>(`/api/hosts/${tokHost!.id}/tokens`);
 	}
-	async function revoke(h: Host, t: Token) {
-		if (!(await confirmDialog({ title: `Revoke token ${t.prefix}?`, message: 'Devices using it stop updating immediately.', confirmLabel: 'Revoke', danger: true }))) return;
+	async function revoke(t: Token) {
+		const ok = await confirmDialog({ title: `Revoke token ${t.prefix}?`, message: 'Devices using it stop updating immediately.', confirmLabel: 'Revoke', danger: true });
+		if (!ok) return;
 		await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
-		tokens[h.id] = await api<Token[]>(`/api/hosts/${h.id}/tokens`);
+		tokens = await api<Token[]>(`/api/hosts/${tokHost!.id}/tokens`);
 	}
-	const origin = typeof location === 'undefined' ? '' : location.origin;
-	const copy = (s: string) => navigator.clipboard?.writeText(s);
 </script>
 
 <div class="top">
 	<h1>Hosts</h1>
-	{#if !addingHost}<Button onclick={() => (addingHost = true)}><IconPlus size={18} /> Add host</Button>{/if}
+	<Button onclick={openAdd}><IconPlus size={18} /> Add host</Button>
 </div>
-<p class="lead">A host is something whose IP address you keep in DNS: this server, or a device that reports its own.</p>
-
-{#if addingHost}
-	<Card>
-		<form onsubmit={addHost}>
-			<h2>Add host</h2>
-			<Field label="Name" error={hostErr?.field === 'name' ? hostErr.msg : ''}>
-				<input class="input" bind:value={hostName} placeholder="home" required />
-			</Field>
-			<label class="choice">
-				<input type="radio" bind:group={hostMode} value="detect" />
-				<span><strong>This server's public IP</strong><br /><small>KronDNS detects it itself, using several independent sources.</small></span>
-			</label>
-			<label class="choice">
-				<input type="radio" bind:group={hostMode} value="push" />
-				<span><strong>A device reports it</strong><br /><small>A router or script calls KronDNS (dyndns2 or webhook) with a token.</small></span>
-			</label>
-			{#if hostErr && hostErr.field !== 'name'}<p class="err" role="alert">{hostErr.msg}</p>{/if}
-			<div class="row">
-				<Button type="submit">Add host</Button>
-				<Button type="button" variant="secondary" onclick={() => (addingHost = false)}>Cancel</Button>
-			</div>
-		</form>
-	</Card>
-{/if}
+<p class="lead">A host is a domain name whose address KronDNS keeps up to date at your DNS provider.</p>
 
 {#if loadErr}<p class="err" role="alert">{loadErr}</p>{/if}
 
 {#if hosts === null}
 	<Loader text="Loading…" />
-{:else if hosts.length === 0 && !addingHost}
-	<Card><p class="empty">No hosts yet.</p></Card>
+{:else if hosts.length === 0}
+	<Card><p class="empty">No hosts yet. Add your first domain.</p></Card>
 {/if}
 
 <div class="hosts">
@@ -162,96 +171,140 @@
 		{@const hrecs = records.filter((r) => r.hostId === h.id)}
 		<Card>
 			<div class="hhead">
-				<div>
-					<h2>{h.name} <Badge>{h.mode === 'detect' ? 'auto-detect' : 'push'}</Badge></h2>
-					<p class="ips mono">
-						{#if h.ipv4 || h.ipv6}{[h.ipv4, h.ipv6].filter(Boolean).join('  ·  ')}{:else}no address yet{/if}
-					</p>
+				<div class="id">
+					<h2 class="mono">{h.name}</h2>
+					<Badge>{h.mode === 'detect' ? 'auto-detect' : 'push'}</Badge>
 				</div>
 				<div class="actions">
-					<Button variant="secondary" onclick={() => openRecord(h)} disabled={providers.length === 0}><IconPlus size={16} /> Record</Button>
 					{#if h.mode === 'push'}<Button variant="secondary" onclick={() => openTokens(h)}>Tokens</Button>{/if}
-					<button class="icon" aria-label="Delete host {h.name}" onclick={() => removeHost(h)}><IconTrash size={20} /></button>
+					<button class="icon" aria-label="Delete {h.name}" onclick={() => removeHost(h)}><IconTrash size={20} /></button>
 				</div>
 			</div>
-			{#if providers.length === 0}<p class="hint">Add a provider first to create records.</p>{/if}
-
-			{#if hrecs.length}
-				<ul class="recs">
-					{#each hrecs as r (r.id)}
-						<li>
-							<div class="rname">
-								<span class="mono">{r.name}</span> <small>{r.type} · {pname(r.providerId)}</small>
-								{#if r.lastError}<small class="errtext">{r.lastError}</small>{/if}
-							</div>
-							<div class="rside">
-								{#if r.appliedValue}<span class="mono val">{r.appliedValue}</span>{/if}
-								<Badge tone={tone(r.status)}>{r.status}</Badge>
-								<button class="icon" aria-label="Remove {r.name}" onclick={() => removeRecord(r)}><IconTrash size={18} /></button>
-							</div>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-
-			{#if recFor === h.id}
-				<form class="sub" onsubmit={addRecord}>
-					<h3>New record</h3>
-					<Field label="Provider">
-						<select class="input" bind:value={rec.providerId}>{#each providers as p}<option value={p.id}>{p.name}</option>{/each}</select>
-					</Field>
-					<Field label="Zone" hint="The domain registered at your provider." error={recErr?.field === 'zone' ? recErr.msg : ''}>
-						<input class="input mono" bind:value={rec.zone} placeholder="example.com" required />
-					</Field>
-					<Field label="Record name" error={recErr?.field === 'name' ? recErr.msg : ''}>
-						<input class="input mono" bind:value={rec.name} placeholder="home.example.com" required />
-					</Field>
-					<div class="two">
-						<Field label="Type">
-							<select class="input" bind:value={rec.type}><option>A</option><option>AAAA</option></select>
-						</Field>
-						<Field label="TTL (seconds)" error={recErr?.field === 'ttl' ? recErr.msg : ''}>
-							<input class="input" type="number" min="60" max="86400" bind:value={rec.ttl} />
-						</Field>
-					</div>
-					{#if recErr && !['zone', 'name', 'ttl'].includes(recErr.field ?? '')}<p class="err" role="alert">{recErr.msg}</p>{/if}
-					<div class="row">
-						<Button type="submit">Create record</Button>
-						<Button type="button" variant="secondary" onclick={() => (recFor = null)}>Cancel</Button>
-					</div>
-				</form>
-			{/if}
-
-			{#if tokenFor === h.id}
-				<div class="sub">
-					<h3>Push tokens</h3>
-					{#each tokens[h.id] ?? [] as t (t.id)}
-						<div class="tok">
-							<span class="mono">{t.prefix}</span>
-							<small>{t.label || 'no label'}{t.lastUsedAt ? ` · last used ${t.lastUsedAt}` : ' · never used'}</small>
-							{#if t.revoked}<Badge tone="bad">revoked</Badge>{:else}
-								<button class="icon" aria-label="Revoke {t.prefix}" onclick={() => revoke(h, t)}><IconTrash size={18} /></button>
-							{/if}
+			<ul class="recs">
+				{#each hrecs as r (r.id)}
+					<li>
+						<div class="rname">
+							<span><strong>{r.type}</strong> <small>· {credName(r.providerId)} · TTL {r.ttl}</small></span>
+							{#if r.lastError}<small class="errtext">{r.lastError}</small>{/if}
 						</div>
-					{/each}
-					<form class="inline" onsubmit={(e) => { e.preventDefault(); createToken(h); }}>
-						<input class="input" placeholder="Label, e.g. router" bind:value={tokenLabel} aria-label="Token label" />
-						<Button type="submit">Create token</Button>
-					</form>
-					{#if fresh && fresh.hostId === h.id}
-						<div class="fresh">
-							<p><strong>Copy this now. It is shown only once.</strong></p>
-							<div class="code"><code>{fresh.token}</code> <button class="icon" aria-label="Copy token" onclick={() => copy(fresh!.token)}><IconCopy size={18} /></button></div>
-							<p class="hint">Webhook (preferred, keeps the token out of URLs):</p>
-							<pre>curl -fsS -X POST -H "Authorization: Bearer {fresh.token}" {origin}/hook</pre>
-							<p class="hint">dyndns2 (routers): server <code>{origin.replace(/^https?:\/\//, '')}</code>, username <code>{fresh.prefix}</code>, password is the part after the dot, path <code>/nic/update</code>.</p>
+						<div class="rside">
+							<span class="mono val">{r.appliedValue ?? (r.type === 'A' ? h.ipv4 : h.ipv6) ?? 'waiting for an address'}</span>
+							<Badge tone={tone(r.status)}>{r.status}</Badge>
 						</div>
-					{/if}
-				</div>
-			{/if}
+					</li>
+				{/each}
+			</ul>
 		</Card>
 	{/each}
 </div>
+
+<!-- Add host -->
+<Modal open={addOpen} title={created ? 'Host added' : 'Add host'} onclose={() => (addOpen = false)} wide>
+	{#if created}
+		<p class="lead2"><strong class="mono">{created.host.name}</strong> is set up.</p>
+		{#if created.token}
+			<p class="lead2">Give this token to the device that reports its address. <strong>It is shown only now.</strong></p>
+			<div class="code"><code>{created.token.token}</code> <button class="icon" aria-label="Copy token" onclick={() => copy(created!.token!.token)}><IconCopy size={18} /></button></div>
+			<p class="hint">Webhook (preferred, keeps the token out of URLs):</p>
+			<pre>curl -fsS -X POST -H "Authorization: Bearer {created.token.token}" {origin}/hook</pre>
+			<p class="hint">dyndns2 (routers): server <code>{origin.replace(/^https?:\/\//, '')}</code>, path <code>/nic/update</code>, username <code>{created.token.prefix}</code>, password the part after the dot.</p>
+		{:else}
+			<p class="lead2">Records appear as soon as an address is known.</p>
+		{/if}
+	{:else}
+		<form id="addhost" onsubmit={submit}>
+			<Field label="Domain" hint="The full name to keep updated, e.g. home.example.com" error={err?.field === 'domain' ? err.msg : ''}>
+				<input class="input mono" bind:value={f.domain} placeholder="home.example.com" autocapitalize="none" spellcheck="false" required />
+			</Field>
+
+			<fieldset class="seg">
+				<legend>Where does the address come from?</legend>
+				<label class:on={f.mode === 'detect'}>
+					<input type="radio" bind:group={f.mode} value="detect" />
+					<span><strong>This server</strong><small>KronDNS detects its own public IP</small></span>
+				</label>
+				<label class:on={f.mode === 'push'}>
+					<input type="radio" bind:group={f.mode} value="push" />
+					<span><strong>A device</strong><small>A router or script reports it with a token</small></span>
+				</label>
+			</fieldset>
+
+			<div class="two">
+				<Field label="Provider">
+					<select class="input" bind:value={f.kind} onchange={onKind}>
+						{#each kinds as k}<option value={k.id}>{k.label}</option>{/each}
+						<option disabled>Strato (coming soon)</option>
+						<option disabled>Namecheap (coming soon)</option>
+					</select>
+				</Field>
+				<Field label="Credential" error={err?.field === 'providerId' ? err.msg : ''}>
+					<select class="input" bind:value={f.cred} onchange={onCred}>
+						<option value="" disabled>Choose…</option>
+						{#each credsOfKind as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+						<option value={NEW}>＋ Create credential…</option>
+					</select>
+				</Field>
+			</div>
+
+			<div class="two">
+				<Toggle bind:checked={f.v4} label="IPv4" description="A record" onText="On" offText="Off" />
+				<Toggle bind:checked={f.v6} label="IPv6" description="AAAA record" onText="On" offText="Off" />
+			</div>
+			{#if err?.field === 'types'}<p class="err" role="alert">{err.msg}</p>{/if}
+
+			{#if needZone}
+				<Field label="Zone" hint="The domain registered at your provider, e.g. example.com" error={err?.field === 'zone' ? err.msg : ''}>
+					<input class="input mono" bind:value={f.zone} placeholder="example.com" />
+				</Field>
+			{/if}
+
+			<Field label="TTL (seconds)" hint="How long resolvers may cache the record. Lower reacts faster." error={err?.field === 'ttl' ? err.msg : ''}>
+				<input class="input" type="number" min="60" max="86400" bind:value={f.ttl} />
+			</Field>
+			{#if err && !['domain', 'providerId', 'types', 'zone', 'ttl'].includes(err.field ?? '')}<p class="err" role="alert">{err.msg}</p>{/if}
+		</form>
+	{/if}
+	{#snippet footer()}
+		{#if created}
+			<Button onclick={() => (addOpen = false)}>Done</Button>
+		{:else}
+			<Button type="button" variant="secondary" onclick={() => (addOpen = false)}>Cancel</Button>
+			<Button type="submit" form="addhost" disabled={busy}>{busy ? 'Adding…' : 'Add host'}</Button>
+		{/if}
+	{/snippet}
+</Modal>
+
+<CredentialModal open={credOpen} {kinds} kindId={f.kind} onclose={() => (credOpen = false)} oncreated={credentialCreated} />
+
+<!-- Tokens -->
+<Modal open={tokHost !== null} title={tokHost ? `Tokens for ${tokHost.name}` : ''} onclose={() => (tokHost = null)} wide>
+	{#if tokHost}
+		{#if tokens.length === 0}<p class="lead2">No tokens yet.</p>{/if}
+		{#each tokens as t (t.id)}
+			<div class="tok">
+				<span class="mono">{t.prefix}</span>
+				<small>{t.label || 'no label'}{t.lastUsedAt ? ` · last used ${t.lastUsedAt}` : ' · never used'}</small>
+				{#if t.revoked}<Badge tone="bad">revoked</Badge>{:else}
+					<button class="icon" aria-label="Revoke {t.prefix}" onclick={() => revoke(t)}><IconTrash size={18} /></button>
+				{/if}
+			</div>
+		{/each}
+		<form class="inline" onsubmit={createToken}>
+			<input class="input" placeholder="Label, e.g. router" bind:value={tokLabel} aria-label="Token label" />
+			<Button type="submit">Create token</Button>
+		</form>
+		{#if fresh}
+			<div class="fresh">
+				<p><strong>Copy this now. It is shown only once.</strong></p>
+				<div class="code"><code>{fresh.token}</code> <button class="icon" aria-label="Copy token" onclick={() => copy(fresh!.token)}><IconCopy size={18} /></button></div>
+				<pre>curl -fsS -X POST -H "Authorization: Bearer {fresh.token}" {origin}/hook</pre>
+			</div>
+		{/if}
+	{/if}
+	{#snippet footer()}
+		<Button onclick={() => (tokHost = null)}>Close</Button>
+	{/snippet}
+</Modal>
 
 <style>
 	.top {
@@ -262,57 +315,50 @@
 		flex-wrap: wrap;
 	}
 	h1,
-	h2,
-	h3 {
+	h2 {
 		margin: 0;
 	}
 	h2 {
 		font-size: 1.15rem;
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		flex-wrap: wrap;
-	}
-	h3 {
-		font-size: 1rem;
+		overflow-wrap: anywhere;
 	}
 	.lead {
 		color: var(--muted);
 		margin: 0.5rem 0 1.5rem;
 	}
+	.lead2 {
+		margin: 0;
+		color: var(--muted);
+	}
+	.lead2 strong {
+		color: var(--text);
+	}
 	.hosts {
 		display: grid;
 		gap: 1.25rem;
-		margin-top: 1.25rem;
 	}
-	.hosts :global(.card),
-	form {
+	.hosts :global(.card) {
 		display: grid;
 		gap: 1rem;
-	}
-	form {
-		max-width: 34rem;
 	}
 	.hhead {
 		display: flex;
 		justify-content: space-between;
 		gap: 1rem;
 		flex-wrap: wrap;
-		align-items: flex-start;
+		align-items: center;
 	}
-	.ips {
-		margin: 0.35rem 0 0;
-		color: var(--muted);
-		font-size: 0.9rem;
-		overflow-wrap: anywhere;
+	.id {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		flex-wrap: wrap;
+		min-width: 0;
 	}
-	.actions,
-	.row {
+	.actions {
 		display: flex;
 		gap: 0.6rem;
 		align-items: center;
-		flex-wrap: wrap;
-		padding-bottom: 4px;
 	}
 	.recs {
 		list-style: none;
@@ -337,11 +383,12 @@
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
-	.rname small {
+	small,
+	.hint {
 		color: var(--muted);
 	}
 	.errtext {
-		color: var(--danger) !important;
+		color: var(--danger);
 	}
 	.rside {
 		display: flex;
@@ -351,17 +398,62 @@
 	.val {
 		font-size: 0.85rem;
 		color: var(--muted);
+		overflow-wrap: anywhere;
 	}
-	.sub {
+	form {
 		display: grid;
-		gap: 0.9rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--border);
+		gap: 1rem;
 	}
 	.two {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0.75rem;
+		align-items: start;
+	}
+	@media (max-width: 560px) {
+		.two {
+			grid-template-columns: 1fr;
+		}
+	}
+	.seg {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.6rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	.seg legend {
+		font-weight: 600;
+		font-size: 0.9rem;
+		margin-bottom: 0.35rem;
+		padding: 0;
+	}
+	.seg label {
+		display: flex;
+		gap: 0.6rem;
+		align-items: flex-start;
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 0.75rem;
+		background: var(--bg);
+		cursor: pointer;
+	}
+	.seg label.on {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary);
+	}
+	.seg span {
+		display: grid;
+	}
+	.seg small {
+		font-size: 0.82rem;
+	}
+	@media (max-width: 560px) {
+		.seg {
+			grid-template-columns: 1fr;
+		}
 	}
 	.tok {
 		display: flex;
@@ -370,17 +462,15 @@
 		flex-wrap: wrap;
 	}
 	.tok small {
-		color: var(--muted);
 		flex: 1;
-	}
-	.inline :global(.btn) {
-		white-space: nowrap;
 	}
 	.inline {
 		display: flex;
 		gap: 0.6rem;
-		max-width: 28rem;
 		align-items: center;
+	}
+	.inline :global(.btn) {
+		white-space: nowrap;
 	}
 	.fresh {
 		padding: 0.9rem;
@@ -410,23 +500,6 @@
 		padding: 0.6rem;
 		border-radius: 0.5rem;
 		background: var(--card);
-	}
-	.hint {
-		color: var(--muted);
-		font-size: 0.88rem;
-	}
-	.choice {
-		display: flex;
-		gap: 0.75rem;
-		align-items: flex-start;
-		padding: 0.8rem 0.9rem;
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		background: var(--bg);
-		cursor: pointer;
-	}
-	.choice small {
-		color: var(--muted);
 	}
 	.icon {
 		display: grid;

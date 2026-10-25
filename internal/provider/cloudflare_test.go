@@ -14,7 +14,8 @@ type cfFake struct {
 	t        *testing.T
 	records  []map[string]any // current records returned by the list call
 	calls    []string
-	status   int // forced status for every call when non-zero
+	zoneOnly string // when set, only this zone name exists
+	status   int    // forced status for every call when non-zero
 	retryHdr string
 }
 
@@ -34,6 +35,10 @@ func (f *cfFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/zones":
+		if f.zoneOnly != "" && r.URL.Query().Get("name") != f.zoneOnly {
+			io.WriteString(w, `{"success":true,"result":[]}`)
+			return
+		}
 		io.WriteString(w, `{"success":true,"result":[{"id":"z1"}]}`)
 	case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/dns_records"):
 		b, _ := json.Marshal(f.records)
@@ -116,5 +121,28 @@ func TestCloudflareRequiresToken(t *testing.T) {
 	}
 	if _, err := New("nope", nil); err == nil {
 		t.Fatal("unknown kind accepted")
+	}
+}
+
+func TestCloudflareResolveZone(t *testing.T) {
+	f := &cfFake{t: t, zoneOnly: "example.co.uk"}
+	cf := newCF(t, f)
+	zone, err := cf.ResolveZone(context.Background(), "Home.Lab.Example.co.uk.")
+	if err != nil || zone != "example.co.uk" {
+		t.Fatalf("zone = %q, %v", zone, err)
+	}
+	if _, err := cf.ResolveZone(context.Background(), "home.other.org"); err == nil || !strings.Contains(err.Error(), "none of the zones") {
+		t.Fatalf("unknown domain: %v", err)
+	}
+	// A bare TLD is never offered as a zone candidate.
+	for _, c := range f.calls {
+		if strings.Contains(c, "name=org") || strings.Contains(c, "name=uk") {
+			t.Fatalf("queried a bare TLD: %v", f.calls)
+		}
+	}
+	// An auth failure is reported as such, not as "no zone".
+	bad := newCF(t, &cfFake{t: t, status: 403})
+	if _, err := bad.ResolveZone(context.Background(), "home.example.com"); err == nil || strings.Contains(err.Error(), "none of the zones") {
+		t.Fatalf("auth failure was masked: %v", err)
 	}
 }

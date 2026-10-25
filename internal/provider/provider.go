@@ -27,6 +27,12 @@ type Updater interface {
 	Verify(ctx context.Context) error
 }
 
+// ZoneResolver is implemented by adapters that can find which zone of the account
+// contains a name, so users only have to enter the domain.
+type ZoneResolver interface {
+	ResolveZone(ctx context.Context, fqdn string) (string, error)
+}
+
 // Error classifies failures so the worker knows whether retrying can help.
 type Error struct {
 	Err        error

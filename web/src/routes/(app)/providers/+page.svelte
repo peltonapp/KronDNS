@@ -1,120 +1,73 @@
 <script lang="ts">
 	import { api, ApiError } from '$lib/api';
+	import { confirmDialog } from '$lib/dialog.svelte';
 	import Button from '$lib/Button.svelte';
 	import Card from '$lib/Card.svelte';
-	import Field from '$lib/Field.svelte';
+	import CredentialModal, { type Credential, type Kind } from '$lib/CredentialModal.svelte';
 	import Loader from '$lib/Loader.svelte';
-	import { confirmDialog } from '$lib/dialog.svelte';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 
-	interface Kind { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }
-	interface Provider { id: number; kind: string; name: string; createdAt: string }
+	interface Cred extends Credential { createdAt: string }
 
-	let providers = $state<Provider[] | null>(null);
+	let creds = $state<Cred[] | null>(null);
 	let kinds = $state<Kind[]>([]);
-	let adding = $state(false);
-	let kindId = $state('');
-	let name = $state('');
-	let creds = $state<Record<string, string>>({});
-	let busy = $state(false);
-	let err = $state<{ field?: string; msg: string } | null>(null);
-	let listErr = $state('');
+	let open = $state(false);
+	let error = $state('');
 
-	const kind = $derived(kinds.find((k) => k.id === kindId));
 	const label = (id: string) => kinds.find((k) => k.id === id)?.label ?? id;
 
 	async function load() {
 		try {
-			[providers, kinds] = await Promise.all([api<Provider[]>('/api/providers'), api<Kind[]>('/api/providers/kinds')]);
-			if (!kindId && kinds.length) kindId = kinds[0].id;
+			[creds, kinds] = await Promise.all([api<Cred[]>('/api/providers'), api<Kind[]>('/api/providers/kinds')]);
 		} catch (e) {
-			listErr = e instanceof ApiError ? e.message : 'Could not load providers';
+			error = e instanceof ApiError ? e.message : 'Could not load credentials';
 		}
 	}
 	$effect(() => {
 		load();
 	});
 
-	async function add(e: Event) {
-		e.preventDefault();
-		busy = true;
-		err = null;
+	async function remove(c: Cred) {
+		const ok = await confirmDialog({
+			title: `Delete "${c.name}"?`,
+			message: 'The stored credential is erased. Hosts that use it must be removed first.',
+			confirmLabel: 'Delete', danger: true
+		});
+		if (!ok) return;
 		try {
-			await api('/api/providers', { body: { kind: kindId, name, credentials: creds } });
-			adding = false;
-			name = '';
-			creds = {};
+			await api(`/api/providers/${c.id}`, { method: 'DELETE' });
 			await load();
 		} catch (x) {
-			err = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function remove(p: Provider) {
-		if (!(await confirmDialog({ title: `Delete "${p.name}"?`, message: 'The stored credentials are erased. Records using them must be removed first.', confirmLabel: 'Delete', danger: true }))) return;
-		try {
-			await api(`/api/providers/${p.id}`, { method: 'DELETE' });
-			await load();
-		} catch (x) {
-			listErr = x instanceof ApiError ? x.message : 'Could not delete';
+			error = x instanceof ApiError ? x.message : 'Could not delete';
 		}
 	}
 </script>
 
 <div class="top">
-	<h1>Providers</h1>
-	{#if !adding}<Button onclick={() => (adding = true)}><IconPlus size={18} /> Add provider</Button>{/if}
+	<h1>Credentials</h1>
+	<Button onclick={() => (open = true)}><IconPlus size={18} /> Create credential</Button>
 </div>
-<p class="lead">Accounts KronDNS uses to change your DNS records. Credentials are checked when you add them and stored encrypted.</p>
+<p class="lead">Access KronDNS uses to change records at your DNS provider. Each is checked when you add it and stored encrypted.</p>
 
-{#if adding}
-	<Card>
-		<form onsubmit={add}>
-			<h2>Add provider</h2>
-			<Field label="Provider">
-				<select class="input" bind:value={kindId} onchange={() => (creds = {})}>
-					{#each kinds as k}<option value={k.id}>{k.label}</option>{/each}
-				</select>
-			</Field>
-			<Field label="Name" hint="A label for you, e.g. “Personal Cloudflare”." error={err?.field === 'name' ? err.msg : ''}>
-				<input class="input" bind:value={name} required />
-			</Field>
-			{#each kind?.fields ?? [] as f}
-				<Field label={f.label} error={err?.field === 'credentials' ? err.msg : ''}>
-					<input class="input mono" type={f.secret ? 'password' : 'text'} bind:value={creds[f.key]} autocomplete="off" required />
-				</Field>
-			{/each}
-			{#if err && !['name', 'credentials'].includes(err.field ?? '')}<p class="err" role="alert">{err.msg}</p>{/if}
-			<div class="row">
-				<Button type="submit" disabled={busy}>{busy ? 'Checking credentials…' : 'Verify and save'}</Button>
-				<Button type="button" variant="secondary" onclick={() => (adding = false)} disabled={busy}>Cancel</Button>
-			</div>
-		</form>
-	</Card>
-{/if}
+{#if error}<p class="err" role="alert">{error}</p>{/if}
 
-{#if listErr}<p class="err" role="alert">{listErr}</p>{/if}
-
-{#if providers === null}
+{#if creds === null}
 	<Loader text="Loading…" />
-{:else if providers.length === 0 && !adding}
-	<Card><p class="empty">No providers yet. Add one to start managing records.</p></Card>
+{:else if creds.length === 0}
+	<Card><p class="empty">No credentials yet. Create one, or do it while adding a host.</p></Card>
 {:else}
 	<ul class="list">
-		{#each providers as p}
+		{#each creds as c (c.id)}
 			<li>
-				<div>
-					<strong>{p.name}</strong>
-					<small>{label(p.kind)}</small>
-				</div>
-				<button class="icon" aria-label="Delete {p.name}" onclick={() => remove(p)}><IconTrash size={20} /></button>
+				<div><strong>{c.name}</strong><small>{label(c.kind)}</small></div>
+				<button class="icon" aria-label="Delete {c.name}" onclick={() => remove(c)}><IconTrash size={20} /></button>
 			</li>
 		{/each}
 	</ul>
 {/if}
+
+<CredentialModal {open} {kinds} onclose={() => (open = false)} oncreated={async () => { open = false; await load(); }} />
 
 <style>
 	.top {
@@ -124,24 +77,12 @@
 		gap: 1rem;
 		flex-wrap: wrap;
 	}
-	h1,
-	h2 {
+	h1 {
 		margin: 0;
 	}
 	.lead {
 		color: var(--muted);
 		margin: 0.5rem 0 1.5rem;
-	}
-	form {
-		display: grid;
-		gap: 1rem;
-		max-width: 32rem;
-	}
-	.row {
-		display: flex;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-		padding-bottom: 4px;
 	}
 	.list {
 		list-style: none;
