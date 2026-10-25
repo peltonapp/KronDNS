@@ -9,6 +9,7 @@
 	import IconPlug from '@tabler/icons-svelte/icons/plug-connected';
 	import IconKey from '@tabler/icons-svelte/icons/key';
 	import IconUsers from '@tabler/icons-svelte/icons/users';
+	import IconHistory from '@tabler/icons-svelte/icons/history';
 	import IconLogout from '@tabler/icons-svelte/icons/logout';
 
 	let { user, onNavigate, updateAvailable = false }: { user: User; onNavigate?: () => void; updateAvailable?: boolean } = $props();
@@ -19,6 +20,7 @@
 		{ href: '/providers', label: 'Credentials', icon: IconPlug },
 		{ href: '/tokens', label: 'Tokens', icon: IconKey },
 		{ href: '/users', label: 'Users', icon: IconUsers, admin: true },
+		{ href: '/audit', label: 'Audit log', icon: IconHistory, admin: true },
 		{ href: '/settings', label: 'Settings', icon: IconSettings }
 	];
 	const items = $derived(all.filter((i) => !i.admin || user.role === 'admin'));

@@ -51,3 +51,48 @@ func PruneAudit(ctx context.Context, q *db.Queries, keepDays int) (int64, error)
 	cut := time.Now().UTC().AddDate(0, 0, -keepDays).Format(timeFmt)
 	return q.PruneAudit(ctx, cut)
 }
+
+// statusWriter remembers the status a handler answered with, and passes streaming through.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// audited records an action when the handler it wraps succeeded. It is for actions whose
+// entry is the same every time (a setting changed, a backup made); handlers whose entry
+// names something specific call audit themselves.
+func (s *Server) audited(action, targetType string, target func(*http.Request) string, h func(http.ResponseWriter, *http.Request, db.User)) func(http.ResponseWriter, *http.Request, db.User) {
+	return func(w http.ResponseWriter, r *http.Request, u db.User) {
+		sw := &statusWriter{ResponseWriter: w}
+		h(sw, r, u)
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		if sw.status < 400 {
+			s.audit(r, u, action, targetType, target(r), 0, nil)
+		}
+	}
+}
+
+func fixed(name string) func(*http.Request) string { return func(*http.Request) string { return name } }
+func pathName(key string) func(*http.Request) string {
+	return func(r *http.Request) string { return r.PathValue(key) }
+}

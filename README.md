@@ -26,7 +26,11 @@ any backup. Without it a restored database cannot use them.
   token, or the dyndns2 protocol that routers speak.
 - **Providers:** Cloudflare, Strato and Namecheap. A new provider is one file in `internal/provider`.
 - **People:** several accounts with roles, invites by link or email, password and sessions management,
-  two-factor sign-in (authenticator app with recovery codes) and passkeys.
+  two-factor sign-in (authenticator app with recovery codes) and passkeys. A host can be shared with other
+  accounts as viewer (look) or editor (also update it and manage its tokens); the owner keeps control.
+- **Audit log:** who did what and when (sign-ins, changes, sharing, settings, backups), searchable, exportable as CSV,
+  with a history per host.
+- **Check interval:** a slider from every 10 seconds to once a year, or manual only (webhook, Update now, devices).
 - **Alerts** per person: a domain update that gave up, the address changed, the address keeps changing. By email,
   ntfy (self-hostable) or Pushover.
 - **Backups** every night (opt-in), restore from the web interface, a backup before every update.
@@ -44,10 +48,12 @@ docker compose exec krondns /krondns users list
 docker compose exec krondns /krondns users reset-password arne
 docker compose exec krondns /krondns hosts add home.example.com --credential main --mode push
 docker compose exec krondns /krondns hosts list status:error
+docker compose exec krondns /krondns hosts share home.example.com bob viewer
+docker compose exec krondns /krondns audit list action:host
 docker compose exec krondns /krondns backup create
 ```
 
-`/krondns users|hosts|credentials|backup` lists what each can do; every list takes `--json`. Destructive
+`/krondns users|hosts|credentials|backup|audit` lists what each can do; every list takes `--json`. Destructive
 commands need `--yes`. `users reset-2fa` turns off two-factor sign-in for someone who lost their phone.
 
 ## Configuration
@@ -58,7 +64,7 @@ commands need `--yes`. `users reset-2fa` turns off two-factor sign-in for someon
 | `KRONDNS_ADDR` | `:8080` | listen address |
 | `KRONDNS_DB` | `krondns.db` | SQLite file (`/data/krondns.db` in the image) |
 | `KRONDNS_BACKUP_DIR` | `backups/` beside the database | |
-| `KRONDNS_DETECT_INTERVAL` | `60s` | how often the public address is looked up (minimum 15s) |
+| `KRONDNS_DETECT_INTERVAL` | `60s` | default for how often the address is looked up; Settings, IP detection overrides it (10s to 1 year, or manual) |
 | `UPDATER_URL`, `UPDATER_SECRET` | set by the compose file | in-app updates; remove the `updater` service to turn them off |
 
 Everything else is set in the web interface. Put KronDNS behind a reverse proxy that terminates HTTPS and forwards

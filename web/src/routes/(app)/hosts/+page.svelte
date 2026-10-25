@@ -11,6 +11,7 @@
 	import HostCard, { type Host } from '#lib/hosts/HostCard.svelte';
 	import TokensModal from '#lib/hosts/TokensModal.svelte';
 	import ShareModal from '#lib/hosts/ShareModal.svelte';
+	import HostHistory from '#lib/hosts/HostHistory.svelte';
 	import EmptyState from '#lib/EmptyState.svelte';
 	import Loader from '#lib/Loader.svelte';
 	import SortSelect from '#lib/SortSelect.svelte';
@@ -131,6 +132,7 @@
 	let addOpen = $state(false);
 	let tokHost = $state<Host | null>(null);
 	let shareHost = $state<Host | null>(null);
+	let historyHost = $state<Host | null>(null);
 	let { data } = $props();
 
 	async function removeHost(h: Host) {
@@ -185,6 +187,7 @@
 			ondelete={() => removeHost(h)}
 			ontokens={() => (tokHost = h)}
 			onshare={() => (shareHost = h)}
+			onhistory={() => (historyHost = h)}
 		/>
 	{/each}
 </div>
@@ -196,6 +199,7 @@
 
 <AddHostModal open={addOpen} {kinds} onclose={() => (addOpen = false)} onadded={async () => void (await list.load())} />
 <TokensModal host={tokHost} onclose={() => (tokHost = null)} />
+<HostHistory host={historyHost} onclose={() => (historyHost = null)} />
 <ShareModal host={shareHost} me={data.user?.id ?? 0} onclose={() => (shareHost = null)} onchanged={async () => void (await list.load())} />
 
 <style>

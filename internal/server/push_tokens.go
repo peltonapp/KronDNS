@@ -40,7 +40,8 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request, u db.
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
-	if _, _, ok := s.needHost(w, r, u, hid, roleEditor); !ok {
+	h, _, ok := s.needHost(w, r, u, hid, roleEditor)
+	if !ok {
 		return
 	}
 	var req struct{ Label string }
@@ -55,6 +56,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request, u db.
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "host.token_create", "host", h.Name, h.ID, map[string]any{"token": prefix, "label": strings.TrimSpace(req.Label)})
 	// The secret is only ever shown here.
 	writeJSON(w, http.StatusCreated, map[string]any{"id": t.ID, "prefix": prefix, "token": prefix + "." + secret})
 }
@@ -70,12 +72,14 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request, u db.
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
-	if _, _, ok := s.needHost(w, r, u, hid, roleEditor); !ok {
+	h, _, ok := s.needHost(w, r, u, hid, roleEditor)
+	if !ok {
 		return
 	}
 	if n, _ := s.Q.RevokeHostTokenByID(r.Context(), id); n == 0 {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.audit(r, u, "host.token_revoke", "host", h.Name, h.ID, nil)
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -130,7 +130,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(spa, server.Deps{
-			DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng, Version: version,
+			DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng, Version: version, DetectDefault: cfg.DetectInterval,
 			Backups: backups, Updates: checker, Updater: server.UpdaterConfig{URL: cfg.UpdaterURL, Secret: cfg.UpdaterSecret},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -142,6 +142,7 @@ func run() error {
 	go scheduler.RunDetect(ctx, st.Q, eng, cfg.DetectInterval)
 	go alerts.Run(ctx)
 	go backups.RunDaily(ctx, server.BackupSchedule(st.Q))
+	go server.RunAuditCleanup(ctx, st.Q)
 	if !vers.IsDev(version) {
 		// A development build has nothing to update to, so it never asks.
 		go checker.Run(ctx, server.AutoUpdateCheck(st.Q), time.Minute, 24*time.Hour)

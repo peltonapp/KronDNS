@@ -54,7 +54,10 @@ func DetectAndReport(ctx context.Context, q *db.Queries, rep Reporter, hosts []d
 // RunDetect finds the server's public address once per cycle and reports it for
 // every host in detect mode. Hosts share one address, so the cost does not grow
 // with the number of hosts, and nothing is contacted when no host needs it.
-func RunDetect(ctx context.Context, q *db.Queries, rep Reporter, interval time.Duration) {
+//
+// How often is a setting (Settings, IP detection) that is read before every wait, so a change
+// applies within seconds; def is used until one is saved, and "manual" turns the loop off.
+func RunDetect(ctx context.Context, q *db.Queries, rep Reporter, def time.Duration) {
 	cycle := func() {
 		hosts, err := q.ListDetectHosts(ctx)
 		if err != nil {
@@ -69,15 +72,18 @@ func RunDetect(ctx context.Context, q *db.Queries, rep Reporter, interval time.D
 		}
 	}
 
-	cycle()
-	t := time.NewTicker(interval)
+	var last time.Time
+	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
+		if iv := LoadInterval(ctx, q, def); iv > 0 && time.Since(last) >= iv {
+			last = time.Now()
+			cycle()
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			cycle()
 		}
 	}
 }

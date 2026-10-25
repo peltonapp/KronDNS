@@ -226,6 +226,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Gate.Close()
 	http.SetCookie(w, &http.Cookie{Name: setupCookie, Value: "", Path: "/", MaxAge: -1})
+	s.audit(r, user, "setup.complete", "user", user.Username, 0, nil)
 	writeJSON(w, http.StatusCreated, toUserJSON(user))
 }
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -61,6 +62,11 @@ func (s *Server) handleSyncHosts(w http.ResponseWriter, r *http.Request, u db.Us
 	if len(req.IDs) == 0 {
 		resp["missing"] = 0
 	}
+	name, hostID := fmt.Sprintf("%d hosts", len(targets)), int64(0)
+	if len(targets) == 1 {
+		name, hostID = targets[0].Name, targets[0].ID
+	}
+	s.audit(r, u, "host.sync", "host", name, hostID, nil)
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -107,8 +113,13 @@ func (s *Server) handleBulkDeleteHosts(w http.ResponseWriter, r *http.Request, u
 	}
 	deleted := 0
 	for _, id := range req.IDs {
+		h, err := s.Q.GetHost(r.Context(), id)
+		if err != nil || h.UserID != u.ID {
+			continue
+		}
 		if n, _ := s.Q.DeleteHost(r.Context(), db.DeleteHostParams{ID: id, UserID: u.ID}); n > 0 {
 			deleted++
+			s.audit(r, u, "host.delete", "host", h.Name, h.ID, map[string]any{"bulk": true})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"deleted": deleted, "requested": len(req.IDs)})

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,7 +51,7 @@ func checkNewAccount(username, displayName, email, password string) (string, err
 
 func uniqueViolation(err error) bool { return err != nil && strings.Contains(err.Error(), "UNIQUE") }
 
-func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, _ db.User) {
+func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, admin db.User) {
 	var req struct {
 		Username    string `json:"username"`
 		DisplayName string `json:"displayName"`
@@ -94,6 +95,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request, _ db.U
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, admin, "user.create", "user", u.Username, 0, map[string]any{"role": u.Role})
 	writeJSON(w, http.StatusCreated, adminUserJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.CreatedAt, false})
 }
 
@@ -135,6 +137,7 @@ func (s *Server) handleUpdateUserRole(w http.ResponseWriter, r *http.Request, me
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, me, "user.role", "user", target.Username, 0, map[string]any{"from": target.Role, "to": req.Role})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -161,6 +164,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request, me db.
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, me, "user.delete", "user", target.Username, 0, map[string]any{"role": target.Role})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -253,6 +257,11 @@ func (s *Server) handleCreateInvite(w http.ResponseWriter, r *http.Request, me d
 	info := s.instanceInfo(r.Context(), r)
 	link := info.PublicURL + "/invite/" + value
 	resp := map[string]any{"id": inv.ID, "link": link, "expiresAt": inv.ExpiresAt, "emailed": false}
+	target := req.Email
+	if target == "" {
+		target = "link invite"
+	}
+	s.audit(r, me, "invite.create", "invite", target, 0, map[string]any{"role": req.Role})
 
 	if req.SendEmail {
 		cfg, ok := s.smtpConfig(r.Context())
@@ -275,7 +284,7 @@ func (s *Server) handleCreateInvite(w http.ResponseWriter, r *http.Request, me d
 	writeJSON(w, http.StatusCreated, resp)
 }
 
-func (s *Server) handleDeleteInvite(w http.ResponseWriter, r *http.Request, _ db.User) {
+func (s *Server) handleDeleteInvite(w http.ResponseWriter, r *http.Request, u db.User) {
 	id, ok := idParam(r)
 	if !ok {
 		writeError(w, r, http.StatusNotFound)
@@ -285,6 +294,7 @@ func (s *Server) handleDeleteInvite(w http.ResponseWriter, r *http.Request, _ db
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.audit(r, u, "invite.revoke", "invite", "invite #"+strconv.FormatInt(id, 10), 0, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -381,5 +391,6 @@ func (s *Server) handleInviteAccept(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, user, "invite.accept", "user", user.Username, 0, map[string]any{"role": user.Role})
 	writeJSON(w, http.StatusCreated, toUserJSON(user))
 }

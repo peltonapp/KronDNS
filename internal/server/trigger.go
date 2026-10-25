@@ -84,6 +84,7 @@ func (s *Server) handleCreateAPIToken(w http.ResponseWriter, r *http.Request, u 
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "token.create", "token", prefix, 0, map[string]any{"label": label})
 	writeJSON(w, http.StatusCreated, map[string]any{"id": t.ID, "prefix": prefix, "token": prefix + "." + secret})
 }
 
@@ -97,6 +98,7 @@ func (s *Server) handleRevokeAPIToken(w http.ResponseWriter, r *http.Request, u 
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.audit(r, u, "token.revoke", "token", "token #"+strconv.FormatInt(id, 10), 0, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 

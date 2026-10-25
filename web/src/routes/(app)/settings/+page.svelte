@@ -37,6 +37,10 @@
 		return ALL.includes(h) ? h : 'profile';
 	};
 	let tab = $state<Tab>(fromHash());
+	// Back, forward and links to #email and the like change the tab too.
+	function onHash() {
+		tab = fromHash();
+	}
 	function select(t: Tab) {
 		tab = t;
 		history.replaceState(null, '', `#${t}`);
@@ -51,6 +55,8 @@
 	}
 	const dur = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150;
 </script>
+
+<svelte:window onhashchange={onHash} />
 
 <div class="set">
 <h1>Settings</h1>

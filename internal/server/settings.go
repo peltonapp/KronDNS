@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/TRC-Loop/krondns/internal/scheduler"
 	"net/http"
+	"time"
 
 	"github.com/TRC-Loop/krondns/internal/store/db"
 )
@@ -113,4 +115,39 @@ func (s *Server) handlePutIPSources(w http.ResponseWriter, r *http.Request, _ db
 		return
 	}
 	writeJSON(w, http.StatusOK, req)
+}
+
+// ---- how often the address is looked up -------------------------------------
+
+type detectSettings struct {
+	// Seconds between lookups; 0 means manual (Update now, the webhook and devices only).
+	Seconds int `json:"seconds"`
+	// Default is what applies until a choice is saved.
+	Default int `json:"default"`
+}
+
+func (s *Server) handleGetDetectInterval(w http.ResponseWriter, r *http.Request, _ db.User) {
+	def := s.DetectDefault
+	if def == 0 {
+		def = time.Minute
+	}
+	iv := scheduler.LoadInterval(r.Context(), s.Q, def)
+	writeJSON(w, http.StatusOK, detectSettings{Seconds: int(iv / time.Second), Default: int(def / time.Second)})
+}
+
+func (s *Server) handlePutDetectInterval(w http.ResponseWriter, r *http.Request, _ db.User) {
+	var req struct{ Seconds int }
+	if !decode(w, r, &req) {
+		return
+	}
+	if !scheduler.ValidSeconds(req.Seconds) {
+		fieldError(w, "seconds", "choose 0 (manual) or between 10 seconds and 1 year")
+		return
+	}
+	b, _ := json.Marshal(map[string]int{"seconds": req.Seconds})
+	if err := s.Q.SetSetting(r.Context(), db.SetSettingParams{Key: scheduler.SettingKey, Value: string(b)}); err != nil {
+		apiError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	s.handleGetDetectInterval(w, r, db.User{})
 }

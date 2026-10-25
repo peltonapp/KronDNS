@@ -80,6 +80,7 @@ func (s *Server) handleCreateHost(w http.ResponseWriter, r *http.Request, u db.U
 			apiError(w, http.StatusInternalServerError, "database error")
 			return
 		}
+		s.audit(r, u, "host.create", "host", h.Name, h.ID, map[string]any{"mode": h.Mode})
 		writeJSON(w, http.StatusCreated, toHostJSON(h))
 		return
 	}
@@ -173,6 +174,7 @@ func (s *Server) handleCreateHost(w http.ResponseWriter, r *http.Request, u db.U
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "host.create", "host", host.Name, host.ID, map[string]any{"mode": host.Mode, "types": types, "zone": zone, "provider": prov.Name})
 	writeJSON(w, http.StatusCreated, map[string]any{"host": toHostJSON(host), "records": recs, "zone": zone})
 }
 
@@ -190,5 +192,6 @@ func (s *Server) handleDeleteHost(w http.ResponseWriter, r *http.Request, u db.U
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.audit(r, u, "host.delete", "host", h.Name, h.ID, nil)
 	w.WriteHeader(http.StatusNoContent)
 }

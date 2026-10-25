@@ -99,6 +99,7 @@ func (s *Server) handlePasskeyFinish(w http.ResponseWriter, r *http.Request, u d
 		apiError(w, http.StatusConflict, "that passkey is already registered")
 		return
 	}
+	s.audit(r, u, "auth.passkey_added", "user", u.Username, 0, map[string]any{"name": p.Name})
 	writeJSON(w, http.StatusCreated, passkeyJSON{ID: p.ID, Name: p.Name, CreatedAt: p.CreatedAt})
 }
 
@@ -116,6 +117,7 @@ func (s *Server) handleRemovePasskey(w http.ResponseWriter, r *http.Request, u d
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.audit(r, u, "auth.passkey_removed", "user", u.Username, 0, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -145,6 +147,7 @@ func (s *Server) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request
 	}
 	fail := func() {
 		s.loginIP.Fail(ipKey)
+		s.audit(r, db.User{}, "auth.login_failed", "user", "passkey", 0, nil)
 		apiError(w, http.StatusUnauthorized, "that passkey was not accepted")
 	}
 	c, ok := s.ceremonies.take(r.URL.Query().Get("token"))
@@ -189,5 +192,6 @@ func (s *Server) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request
 		apiError(w, http.StatusInternalServerError, "could not start session")
 		return
 	}
+	s.audit(r, u, "auth.login", "user", u.Username, 0, map[string]any{"method": "passkey"})
 	writeJSON(w, http.StatusOK, toUserJSON(u))
 }

@@ -6,6 +6,7 @@
 	import Check from '#lib/Check.svelte';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
 	import IconUsers from '@tabler/icons-svelte/icons/users';
+	import IconHistory from '@tabler/icons-svelte/icons/history';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 
 	export interface Rec { id: number; providerId: number; provider: string; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
@@ -33,7 +34,8 @@
 		onupdate,
 		ondelete,
 		ontokens,
-		onshare
+		onshare,
+		onhistory
 	}: {
 		host: Host;
 		selected: boolean;
@@ -43,6 +45,7 @@
 		ondelete: () => void;
 		ontokens: () => void;
 		onshare: () => void;
+		onhistory: () => void;
 	} = $props();
 
 	const canEdit = $derived(h.role !== 'viewer');
@@ -64,6 +67,7 @@
 				<button class="icon" aria-label="{h.role === 'owner' ? 'Share' : 'Who can see'} {h.name}" title={h.role === 'owner' ? 'Share' : 'Who can see this'} onclick={onshare}>
 					<IconUsers size={20} />{#if h.shared}<span class="n">{h.shared}</span>{/if}
 				</button>
+				<button class="icon" aria-label="History of {h.name}" title="History" onclick={onhistory}><IconHistory size={20} /></button>
 				{#if canEdit}<button class="icon" aria-label="Update {h.name} now" title="Update now" disabled={busy} onclick={onupdate}><IconRefresh size={20} /></button>{/if}
 				{#if h.role === 'owner'}<button class="icon" aria-label="Delete {h.name}" onclick={ondelete}><IconTrash size={20} /></button>{/if}
 			</div>

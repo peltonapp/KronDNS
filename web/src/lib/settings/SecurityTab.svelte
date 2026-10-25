@@ -16,6 +16,7 @@
 	import PasswordMeter from '#lib/PasswordMeter.svelte';
 	import TwoFactor from '#lib/settings/TwoFactor.svelte';
 	import Passkeys from '#lib/settings/Passkeys.svelte';
+	import AuditList from '#lib/audit/AuditList.svelte';
 
 	let { user }: { user: User } = $props();
 
@@ -106,6 +107,15 @@
 	</section>
 	<Passkeys />
 	<TwoFactor />
+	<section>
+		<div class="about">
+			<h2>Account activity</h2>
+			<p>Sign-ins to your account and changes to how you sign in. If something here is not you, change your password and sign out everywhere.</p>
+		</div>
+		<div class="controls wide">
+			<AuditList path="/api/audit/mine" storageKey="myaudit" showActor={false} search={false} empty="Nothing recorded yet." />
+		</div>
+	</section>
 	<section>
 		<div class="about">
 			<h2>Sessions</h2>

@@ -254,3 +254,39 @@ func TestReset2FATurnsItOff(t *testing.T) {
 	}
 	c.fails("", "no user", "users", "reset-2fa", "ghost")
 }
+
+func TestSharingAndTheAuditLogFromTheCommandLine(t *testing.T) {
+	c := newTestCLI(t)
+	c.ok("a long passphrase 2\n", "users", "create", "bob", "--password-stdin")
+	c.ok("tok\n", "credentials", "add", "--kind", "cloudflare", "--name", "main", "--field", "apiToken=-")
+	c.ok("", "hosts", "add", "home.example.com", "--credential", "main")
+
+	c.fails("", "viewer or editor", "hosts", "share", "home.example.com", "bob", "owner")
+	c.fails("", "no account", "hosts", "share", "home.example.com", "ghost", "viewer")
+	c.fails("", "usage: krondns hosts share", "hosts", "share", "home.example.com")
+	if out := c.ok("", "hosts", "share", "home.example.com", "bob", "editor"); !strings.Contains(out, "shared home.example.com with bob as editor") {
+		t.Fatalf("share = %q", out)
+	}
+	out := c.ok("", "hosts", "members", "home.example.com")
+	if !strings.Contains(out, "arne") || !strings.Contains(out, "owner") || !strings.Contains(out, "bob") || !strings.Contains(out, "editor") {
+		t.Fatalf("members = %q", out)
+	}
+	if out := c.ok("", "hosts", "list", "--user", "bob", "role:editor"); !strings.Contains(out, "home.example.com") {
+		t.Fatalf("bob's list = %q", out)
+	}
+	c.ok("", "hosts", "unshare", "home.example.com", "bob")
+	if out := c.ok("", "hosts", "list", "--user", "bob"); strings.Contains(out, "home.example.com") {
+		t.Fatalf("bob still sees it: %q", out)
+	}
+
+	log := c.ok("", "audit", "list", "action:host")
+	if !strings.Contains(log, "host.share") || !strings.Contains(log, "host.unshare") || !strings.Contains(log, "cli") {
+		t.Fatalf("audit = %q", log)
+	}
+	var rows []auditRow
+	if err := json.Unmarshal([]byte(c.ok("", "audit", "list", "action:host.share", "--json", "--limit", "5")), &rows); err != nil || len(rows) != 1 || rows[0].IP != "cli" || rows[0].Detail["with"] != "bob" {
+		t.Fatalf("json = %+v %v", rows, err)
+	}
+	c.fails("", "--limit", "audit", "list", "--limit", "zero")
+	c.fails("", "not an administrator", "audit", "list", "--user", "bob")
+}

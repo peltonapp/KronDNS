@@ -116,6 +116,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil || !ok {
 		s.loginPair.Fail(pairKey)
 		s.loginIP.Fail(ipKey)
+		s.audit(r, db.User{}, "auth.login_failed", "user", clip(login, 64), 0, nil)
 		apiError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
@@ -128,7 +129,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusInternalServerError, "could not start session")
 		return
 	}
+	s.audit(r, u, "auth.login", "user", u.Username, 0, map[string]any{"method": "password"})
 	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+// clip shortens text that came from outside before it is stored.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

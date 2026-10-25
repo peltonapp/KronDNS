@@ -3,6 +3,7 @@
 	import { api, ApiError } from '#lib/api';
 	import Button from '#lib/Button.svelte';
 	import Field from '#lib/Field.svelte';
+	import IntervalSlider from '#lib/settings/IntervalSlider.svelte';
 
 	let https = $state('');
 	let stun = $state('');
@@ -34,6 +35,17 @@
 		stun = defaults.stun.join('\n');
 	}
 </script>
+
+<section>
+	<div class="about">
+		<h2>How often</h2>
+		<p>How often KronDNS looks up this server's public address, for hosts set to <em>auto-detect</em>. Pick as often as every 10 seconds, or all the way to the right for no schedule at all.</p>
+		<p>Records are only touched when the address really changed, so a short interval costs the providers nothing.</p>
+	</div>
+	<div class="controls wide">
+		<IntervalSlider />
+	</div>
+</section>
 
 <form onsubmit={save}>
 	<section>

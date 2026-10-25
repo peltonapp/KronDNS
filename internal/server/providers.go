@@ -77,6 +77,7 @@ func (s *Server) handleCreateProvider(w http.ResponseWriter, r *http.Request, u 
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "credential.create", "credential", p.Name, 0, map[string]any{"provider": p.Kind})
 	writeJSON(w, http.StatusCreated, providerJSON{p.ID, p.Kind, p.Name, p.CreatedAt})
 }
 
@@ -86,7 +87,8 @@ func (s *Server) handleDeleteProvider(w http.ResponseWriter, r *http.Request, u 
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
-	if p, err := s.Q.GetProvider(r.Context(), id); err != nil || p.UserID != u.ID {
+	p, err := s.Q.GetProvider(r.Context(), id)
+	if err != nil || p.UserID != u.ID {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -95,5 +97,6 @@ func (s *Server) handleDeleteProvider(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	s.Q.DeleteProvider(r.Context(), db.DeleteProviderParams{ID: id, UserID: u.ID})
+	s.audit(r, u, "credential.delete", "credential", p.Name, 0, map[string]any{"provider": p.Kind})
 	w.WriteHeader(http.StatusNoContent)
 }

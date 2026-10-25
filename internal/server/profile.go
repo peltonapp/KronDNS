@@ -114,5 +114,6 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, u 
 		s.Q.DeleteOtherSessions(r.Context(), db.DeleteOtherSessionsParams{UserID: u.ID, IDHash: auth.HashToken(c.Value)})
 	}
 	s.loginPair.Reset(key)
+	s.audit(r, u, "auth.password_changed", "user", u.Username, 0, nil)
 	w.WriteHeader(http.StatusNoContent)
 }

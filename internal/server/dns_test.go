@@ -41,6 +41,7 @@ type dnsEnv struct {
 	h         http.Handler
 	eng       *engine.Engine
 	q         *db.Queries
+	st        *store.Store
 	calls     *[]string
 	verifyErr *error
 	admin     *http.Cookie
@@ -51,7 +52,7 @@ func newDNSEnv(t *testing.T) *dnsEnv {
 	t.Helper()
 	h, gate, st, eng, calls, verifyErr, detect := buildTestServer(t)
 	sess := setupAdmin(t, h, gate)
-	return &dnsEnv{h: h, eng: eng, q: st.Q, calls: calls, verifyErr: verifyErr, admin: sess, detect: detect}
+	return &dnsEnv{h: h, eng: eng, q: st.Q, st: st, calls: calls, verifyErr: verifyErr, admin: sess, detect: detect}
 }
 
 // buildTestServer is newTestServer with fakes wired into the provider path.

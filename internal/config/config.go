@@ -14,7 +14,7 @@ type Config struct {
 	DBPath string // KRONDNS_DB, SQLite file path
 	// SecretKey is the base64 master key used to encrypt provider credentials.
 	SecretKey string // KRONDNS_SECRET_KEY
-	// DetectInterval is how often the public address is re-detected (KRONDNS_DETECT_INTERVAL, default 60s, minimum 15s).
+	// DetectInterval is how often the public address is re-detected (KRONDNS_DETECT_INTERVAL, default 60s, minimum 10s; the value saved in Settings takes over).
 	DetectInterval time.Duration
 	// UpdaterURL and UpdaterSecret reach the updater sidecar that performs in-app updates
 	// (UPDATER_URL, UPDATER_SECRET). Without both, Settings only reports new versions.
@@ -45,8 +45,8 @@ func Load() (Config, error) {
 	c.DetectInterval = 60 * time.Second
 	if v := os.Getenv("KRONDNS_DETECT_INTERVAL"); v != "" {
 		d, err := time.ParseDuration(v)
-		if err != nil || d < 15*time.Second {
-			return c, fmt.Errorf("KRONDNS_DETECT_INTERVAL must be a duration of at least 15s, e.g. 60s")
+		if err != nil || d < 10*time.Second {
+			return c, fmt.Errorf("KRONDNS_DETECT_INTERVAL must be a duration of at least 10s, e.g. 60s")
 		}
 		c.DetectInterval = d
 	}

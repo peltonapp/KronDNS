@@ -95,6 +95,7 @@ func (s *Server) handleCreateRecord(w http.ResponseWriter, r *http.Request, u db
 		if cur != "" {
 			s.Engine.EnqueueRecord(r.Context(), rec, cur)
 		}
+		s.audit(r, u, "record.create", "host", host.Name, host.ID, map[string]any{"name": rec.Name, "type": rec.Type})
 		writeJSON(w, http.StatusCreated, toRecordJSON(rec))
 	}
 }
@@ -105,9 +106,11 @@ func (s *Server) handleDeleteRecord(w http.ResponseWriter, r *http.Request, u db
 		writeError(w, r, http.StatusNotFound)
 		return
 	}
+	rec, _ := s.Q.GetRecord(r.Context(), id)
 	if n, _ := s.Q.DeleteRecord(r.Context(), db.DeleteRecordParams{ID: id, UserID: u.ID}); n == 0 {
 		apiError(w, http.StatusNotFound, "not found")
 		return
 	}
+	s.audit(r, u, "record.delete", "host", rec.Name, rec.HostID, map[string]any{"type": rec.Type})
 	w.WriteHeader(http.StatusNoContent)
 }

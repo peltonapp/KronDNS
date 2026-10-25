@@ -91,14 +91,16 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusUnauthorized, "that sign-in expired, enter your password again")
 		return
 	}
-	if !s.acceptSecondFactor(r, userID, req.Code) {
-		s.loginIP.Fail(ipKey)
-		apiError(w, http.StatusUnauthorized, "that code is not right")
-		return
-	}
 	u, err := s.Q.GetUser(r.Context(), userID)
 	if err != nil {
 		apiError(w, http.StatusUnauthorized, "that sign-in expired, enter your password again")
+		return
+	}
+	method := s.acceptSecondFactor(r, userID, req.Code)
+	if method == "" {
+		s.loginIP.Fail(ipKey)
+		s.audit(r, u, "auth.login_failed", "user", u.Username, 0, map[string]any{"step": "second factor"})
+		apiError(w, http.StatusUnauthorized, "that code is not right")
 		return
 	}
 	s.tickets.finish(req.Ticket)
@@ -106,22 +108,28 @@ func (s *Server) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusInternalServerError, "could not start session")
 		return
 	}
+	s.audit(r, u, "auth.login", "user", u.Username, 0, map[string]any{"method": method})
 	writeJSON(w, http.StatusOK, toUserJSON(u))
 }
 
-// acceptSecondFactor checks an app code (once per time step) or burns a recovery code.
-func (s *Server) acceptSecondFactor(r *http.Request, userID int64, code string) bool {
+// acceptSecondFactor checks an app code (once per time step) or burns a recovery code. It
+// says which one worked ("totp" or "recovery code"), or "" when neither did.
+func (s *Server) acceptSecondFactor(r *http.Request, userID int64, code string) string {
 	t, err := s.Q.GetTOTP(r.Context(), userID)
 	if err != nil || !t.EnabledAt.Valid {
-		return false
+		return ""
 	}
 	if secret, err := s.Box.Open(t.SecretEnc, "totp"); err == nil {
 		if step, ok := auth.VerifyTOTP(string(secret), code, time.Now(), t.LastStep); ok {
 			// The step is stored only if it is newer: two requests with one code cannot both pass.
-			n, _ := s.Q.UseTOTPStep(r.Context(), db.UseTOTPStepParams{Step: step, UserID: userID})
-			return n == 1
+			if n, _ := s.Q.UseTOTPStep(r.Context(), db.UseTOTPStepParams{Step: step, UserID: userID}); n == 1 {
+				return "totp"
+			}
+			return ""
 		}
 	}
-	n, _ := s.Q.UseRecoveryCode(r.Context(), db.UseRecoveryCodeParams{UserID: userID, CodeHash: auth.HashToken(auth.NormalizeCode(code))})
-	return n == 1
+	if n, _ := s.Q.UseRecoveryCode(r.Context(), db.UseRecoveryCodeParams{UserID: userID, CodeHash: auth.HashToken(auth.NormalizeCode(code))}); n == 1 {
+		return "recovery code"
+	}
+	return ""
 }

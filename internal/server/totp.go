@@ -143,6 +143,7 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request, u db.U
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "auth.totp_enabled", "user", u.Username, 0, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }
 
@@ -156,6 +157,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request, u db.
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "auth.totp_disabled", "user", u.Username, 0, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -173,5 +175,6 @@ func (s *Server) handleTOTPRecovery(w http.ResponseWriter, r *http.Request, u db
 		apiError(w, http.StatusInternalServerError, "database error")
 		return
 	}
+	s.audit(r, u, "auth.recovery_codes_renewed", "user", u.Username, 0, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }
