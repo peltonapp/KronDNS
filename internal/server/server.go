@@ -3,6 +3,7 @@ package server
 
 import (
 	"database/sql"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"path"
@@ -10,15 +11,20 @@ import (
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/engine"
+	"github.com/TRC-Loop/krondns/internal/provider"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/store/db"
 )
 
 type Deps struct {
-	DB   *sql.DB
-	Q    *db.Queries
-	Box  *secrets.Box
-	Gate *auth.SetupGate
+	DB     *sql.DB
+	Q      *db.Queries
+	Box    *secrets.Box
+	Gate   *auth.SetupGate
+	Engine *engine.Engine
+	// NewProvider builds an adapter to verify credentials; defaults to provider.New.
+	NewProvider func(kind string, creds json.RawMessage) (provider.Updater, error)
 }
 
 type Server struct {
@@ -26,15 +32,20 @@ type Server struct {
 	loginPair  *auth.Limiter
 	loginIP    *auth.Limiter
 	setupIP    *auth.Limiter
+	pushIP     *auth.Limiter
 	avatarHTTP *http.Client
 }
 
 func New(spa fs.FS, d Deps) http.Handler {
+	if d.NewProvider == nil {
+		d.NewProvider = provider.New
+	}
 	s := &Server{
 		Deps:       d,
 		loginPair:  auth.NewLimiter(5, 15*time.Minute),
 		loginIP:    auth.NewLimiter(30, 15*time.Minute),
 		setupIP:    auth.NewLimiter(10, 5*time.Minute),
+		pushIP:     auth.NewLimiter(20, 5*time.Minute),
 		avatarHTTP: &http.Client{Timeout: 5 * time.Second},
 	}
 	mux := http.NewServeMux()
@@ -54,6 +65,27 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/settings/instance", s.requireAdmin(s.handleGetInstance))
 	mux.HandleFunc("PUT /api/settings/instance", s.requireAdmin(s.handlePutInstance))
 	mux.HandleFunc("GET /api/avatar/{id}", s.requireUser(s.handleAvatar))
+
+	mux.HandleFunc("GET /api/providers/kinds", s.requireUser(s.handleProviderKinds))
+	mux.HandleFunc("GET /api/providers", s.requireUser(s.handleListProviders))
+	mux.HandleFunc("POST /api/providers", s.requireUser(s.handleCreateProvider))
+	mux.HandleFunc("DELETE /api/providers/{id}", s.requireUser(s.handleDeleteProvider))
+	mux.HandleFunc("GET /api/hosts", s.requireUser(s.handleListHosts))
+	mux.HandleFunc("POST /api/hosts", s.requireUser(s.handleCreateHost))
+	mux.HandleFunc("DELETE /api/hosts/{id}", s.requireUser(s.handleDeleteHost))
+	mux.HandleFunc("GET /api/hosts/{id}/tokens", s.requireUser(s.handleListTokens))
+	mux.HandleFunc("POST /api/hosts/{id}/tokens", s.requireUser(s.handleCreateToken))
+	mux.HandleFunc("DELETE /api/tokens/{id}", s.requireUser(s.handleRevokeToken))
+	mux.HandleFunc("GET /api/records", s.requireUser(s.handleListRecords))
+	mux.HandleFunc("POST /api/records", s.requireUser(s.handleCreateRecord))
+	mux.HandleFunc("DELETE /api/records/{id}", s.requireUser(s.handleDeleteRecord))
+
+	// Push endpoints authenticate with host tokens, not sessions.
+	mux.HandleFunc("GET /nic/update", s.handleDyndns2)
+	mux.HandleFunc("GET /hook/{token}", s.handleWebhook)
+	mux.HandleFunc("POST /hook/{token}", s.handleWebhook)
+	mux.HandleFunc("GET /hook", s.handleWebhook)
+	mux.HandleFunc("POST /hook", s.handleWebhook)
 
 	// Unknown API paths must not fall through to the SPA.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

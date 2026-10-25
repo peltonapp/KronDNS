@@ -13,6 +13,7 @@ import (
 
 	"github.com/TRC-Loop/krondns/internal/auth"
 	"github.com/TRC-Loop/krondns/internal/config"
+	"github.com/TRC-Loop/krondns/internal/engine"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/server"
 	"github.com/TRC-Loop/krondns/internal/store"
@@ -74,18 +75,21 @@ func run() error {
 		gate.Announce()
 	}
 
+	eng := engine.New(st.DB, st.Q, box)
+
 	spa, err := web.Assets()
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(spa, server.Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate}),
+		Handler:           server.New(spa, server.Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go eng.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

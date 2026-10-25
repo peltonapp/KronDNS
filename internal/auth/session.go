@@ -19,3 +19,16 @@ func HashToken(value string) []byte {
 	h := sha256.Sum256([]byte(value))
 	return h[:]
 }
+
+// NewHostToken makes a push token "prefix.secret". The prefix is a public lookup
+// key; only the SHA-256 of the secret is stored, and it is shown once.
+func NewHostToken() (prefix, secret string, hash []byte) {
+	const alpha = "abcdefghijklmnopqrstuvwxyz234567"
+	p := make([]byte, 8)
+	rand.Read(p)
+	for i := range p {
+		p[i] = alpha[int(p[i])%len(alpha)]
+	}
+	s, h := NewToken()
+	return string(p), s, h
+}

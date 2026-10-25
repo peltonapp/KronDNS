@@ -12,9 +12,16 @@ import (
 	"testing/fstest"
 
 	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/engine"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/store"
 )
+
+func testKey() string {
+	k := make([]byte, 32)
+	rand.Read(k)
+	return base64.StdEncoding.EncodeToString(k)
+}
 
 func newTestServer(t *testing.T) (http.Handler, *auth.SetupGate) {
 	t.Helper()
@@ -31,7 +38,7 @@ func newTestServer(t *testing.T) (http.Handler, *auth.SetupGate) {
 	}
 	gate := auth.NewSetupGate()
 	spa := fstest.MapFS{"index.html": {Data: []byte("spa")}}
-	return New(spa, Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate}), gate
+	return New(spa, Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: engine.New(st.DB, st.Q, box)}), gate
 }
 
 func do(t *testing.T, h http.Handler, method, path string, body any, cookies ...*http.Cookie) *httptest.ResponseRecorder {
