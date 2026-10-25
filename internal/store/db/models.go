@@ -113,10 +113,14 @@ type Record struct {
 }
 
 type Session struct {
-	IDHash    []byte
-	UserID    int64
-	CreatedAt string
-	ExpiresAt string
+	IDHash     []byte
+	UserID     int64
+	CreatedAt  string
+	ExpiresAt  string
+	PublicID   sql.NullString
+	UserAgent  string
+	Ip         string
+	LastSeenAt string
 }
 
 type Setting struct {

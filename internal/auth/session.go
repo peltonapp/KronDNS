@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 )
 
 // NewToken returns a random cookie value and the SHA-256 that is stored in the
@@ -31,4 +32,12 @@ func NewHostToken() (prefix, secret string, hash []byte) {
 	}
 	s, h := NewToken()
 	return string(p), s, h
+}
+
+// NewPublicID is a random identifier that is safe to show in the UI; unlike the
+// cookie value it cannot be used to authenticate.
+func NewPublicID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -77,3 +78,5 @@ func sameOrigin(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+func sqlNull(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }

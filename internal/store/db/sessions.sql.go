@@ -7,20 +7,43 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (id_hash, user_id, expires_at) VALUES (?, ?, ?)
+INSERT INTO sessions (id_hash, public_id, user_id, user_agent, ip, last_seen_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateSessionParams struct {
-	IDHash    []byte
-	UserID    int64
-	ExpiresAt string
+	IDHash     []byte
+	PublicID   sql.NullString
+	UserID     int64
+	UserAgent  string
+	Ip         string
+	LastSeenAt string
+	ExpiresAt  string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
-	_, err := q.db.ExecContext(ctx, createSession, arg.IDHash, arg.UserID, arg.ExpiresAt)
+	_, err := q.db.ExecContext(ctx, createSession,
+		arg.IDHash,
+		arg.PublicID,
+		arg.UserID,
+		arg.UserAgent,
+		arg.Ip,
+		arg.LastSeenAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const deleteAllSessions = `-- name: DeleteAllSessions :exec
+DELETE FROM sessions WHERE user_id = ?
+`
+
+func (q *Queries) DeleteAllSessions(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAllSessions, userID)
 	return err
 }
 
@@ -56,6 +79,23 @@ func (q *Queries) DeleteSession(ctx context.Context, idHash []byte) error {
 	return err
 }
 
+const deleteSessionByPublicID = `-- name: DeleteSessionByPublicID :execrows
+DELETE FROM sessions WHERE public_id = ? AND user_id = ?
+`
+
+type DeleteSessionByPublicIDParams struct {
+	PublicID sql.NullString
+	UserID   int64
+}
+
+func (q *Queries) DeleteSessionByPublicID(ctx context.Context, arg DeleteSessionByPublicIDParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSessionByPublicID, arg.PublicID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getSessionUser = `-- name: GetSessionUser :one
 SELECT u.id, u.username, u.email, u.display_name, u.password_hash, u.role, u.avatar_source, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.id_hash = ? AND s.expires_at > ?
@@ -80,4 +120,70 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listSessions = `-- name: ListSessions :many
+SELECT id_hash, public_id, user_agent, ip, created_at, last_seen_at, expires_at
+FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC
+`
+
+type ListSessionsParams struct {
+	UserID    int64
+	ExpiresAt string
+}
+
+type ListSessionsRow struct {
+	IDHash     []byte
+	PublicID   sql.NullString
+	UserAgent  string
+	Ip         string
+	CreatedAt  string
+	LastSeenAt string
+	ExpiresAt  string
+}
+
+func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]ListSessionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSessions, arg.UserID, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSessionsRow
+	for rows.Next() {
+		var i ListSessionsRow
+		if err := rows.Scan(
+			&i.IDHash,
+			&i.PublicID,
+			&i.UserAgent,
+			&i.Ip,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const touchSession = `-- name: TouchSession :exec
+UPDATE sessions SET last_seen_at = ?1 WHERE id_hash = ?2 AND last_seen_at < ?3
+`
+
+type TouchSessionParams struct {
+	Now         string
+	IDHash      []byte
+	StaleBefore string
+}
+
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
+	_, err := q.db.ExecContext(ctx, touchSession, arg.Now, arg.IDHash, arg.StaleBefore)
+	return err
 }

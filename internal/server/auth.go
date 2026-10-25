@@ -44,7 +44,14 @@ func (s *Server) currentUser(r *http.Request) (db.User, bool) {
 	u, err := s.Q.GetSessionUser(r.Context(), db.GetSessionUserParams{
 		IDHash: auth.HashToken(c.Value), ExpiresAt: now(),
 	})
-	return u, err == nil
+	if err != nil {
+		return db.User{}, false
+	}
+	// Record activity, at most every 5 minutes per session (the UPDATE matches nothing otherwise).
+	s.Q.TouchSession(r.Context(), db.TouchSessionParams{
+		Now: now(), IDHash: auth.HashToken(c.Value), StaleBefore: time.Now().Add(-5 * time.Minute).UTC().Format(timeFmt),
+	})
+	return u, true
 }
 
 // requireUser guards API handlers.
@@ -62,8 +69,13 @@ func (s *Server) requireUser(h func(http.ResponseWriter, *http.Request, db.User)
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, q *db.Queries, userID int64) error {
 	value, hash := auth.NewToken()
 	exp := time.Now().Add(sessionTTL)
+	ua := r.UserAgent()
+	if len(ua) > 300 {
+		ua = ua[:300]
+	}
 	if err := q.CreateSession(r.Context(), db.CreateSessionParams{
-		IDHash: hash, UserID: userID, ExpiresAt: exp.UTC().Format(timeFmt),
+		IDHash: hash, PublicID: sql.NullString{String: auth.NewPublicID(), Valid: true}, UserID: userID,
+		UserAgent: ua, Ip: clientIP(r), LastSeenAt: now(), ExpiresAt: exp.UTC().Format(timeFmt),
 	}); err != nil {
 		return err
 	}

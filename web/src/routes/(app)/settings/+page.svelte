@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { confirmDialog } from '$lib/dialog.svelte';
+	import Badge from '$lib/Badge.svelte';
+	import IconDevices from '@tabler/icons-svelte/icons/device-desktop';
 	import { api, ApiError, type User } from '$lib/api';
 	import Button from '$lib/Button.svelte';
 	import Field from '$lib/Field.svelte';
@@ -87,6 +90,62 @@
 		} catch (err) {
 			pwErr = err instanceof ApiError ? { field: err.field, msg: err.message } : { msg: 'Could not reach the server' };
 		}
+	}
+
+	// --- sessions --------------------------------------------------------
+	interface Sess { id: string; userAgent: string; ip: string; createdAt: string; lastSeenAt: string; current: boolean }
+	let sessions = $state<Sess[]>([]);
+	let sessErr = $state('');
+
+	async function loadSessions() {
+		try {
+			sessions = await api<Sess[]>('/api/sessions');
+			sessErr = '';
+		} catch (e) {
+			sessErr = e instanceof ApiError ? e.message : 'Could not load sessions';
+		}
+	}
+	$effect(() => {
+		if (tab === 'security') loadSessions();
+	});
+
+	// A readable label from the user agent, without pulling in a parser library.
+	function device(ua: string): string {
+		const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Unknown OS';
+		const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ua ? 'Browser' : 'Unknown browser';
+		return `${br} on ${os}`;
+	}
+	function ago(iso: string): string {
+		const sec = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+		if (sec < 90) return 'just now';
+		if (sec < 3600) return `${Math.round(sec / 60)} min ago`;
+		if (sec < 86400) return `${Math.round(sec / 3600)} h ago`;
+		return `${Math.round(sec / 86400)} d ago`;
+	}
+
+	async function revokeSession(x: Sess) {
+		const ok = await confirmDialog({
+			title: x.current ? 'Sign out of this device?' : 'Sign out that device?',
+			message: x.current ? 'You will need to sign in again.' : `${device(x.userAgent)} (${x.ip}) will be signed out immediately.`,
+			confirmLabel: 'Sign out', danger: true
+		});
+		if (!ok) return;
+		await api(`/api/sessions/${x.id}`, { method: 'DELETE' });
+		if (x.current) {
+			await invalidateAll();
+			await goto('/login');
+		} else await loadSessions();
+	}
+	async function revokeOthers() {
+		if (!(await confirmDialog({ title: 'Sign out all other devices?', message: 'This device stays signed in.', confirmLabel: 'Sign out others', danger: true }))) return;
+		await api('/api/sessions/revoke-others', { method: 'POST' });
+		await loadSessions();
+	}
+	async function revokeAll() {
+		if (!(await confirmDialog({ title: 'Sign out everywhere?', message: 'Every device, including this one, is signed out.', confirmLabel: 'Sign out everywhere', danger: true }))) return;
+		await api('/api/sessions/revoke-all', { method: 'POST' });
+		await invalidateAll();
+		await goto('/login');
 	}
 
 	// --- instance (admin) ------------------------------------------------
@@ -180,6 +239,31 @@
 					<div class="row">
 						<Button type="button" onclick={() => { pwOpen = true; pwErr = null; }}>Change password</Button>
 						{#if pwMsg}<span class="ok" role="status">{pwMsg}</span>{/if}
+					</div>
+				</div>
+			</section>
+			<section>
+				<div class="about">
+					<h2>Sessions</h2>
+					<p>Devices that are signed in to your account. Sign out any you don't recognise.</p>
+				</div>
+				<div class="controls wide">
+					{#if sessErr}<p class="err" role="alert">{sessErr}</p>{/if}
+					<ul class="sessions">
+						{#each sessions as x (x.id)}
+							<li>
+								<IconDevices size={22} />
+								<div class="sinfo">
+									<strong>{device(x.userAgent)} {#if x.current}<Badge tone="ok">this device</Badge>{/if}</strong>
+									<small>{x.ip || 'unknown IP'} · active {ago(x.lastSeenAt)} · signed in {ago(x.createdAt)}</small>
+								</div>
+								<Button variant="secondary" onclick={() => revokeSession(x)}>Sign out</Button>
+							</li>
+						{/each}
+					</ul>
+					<div class="row">
+						<Button variant="secondary" onclick={revokeOthers} disabled={sessions.length < 2}>Sign out other devices</Button>
+						<Button variant="danger" onclick={revokeAll}>Sign out everywhere</Button>
 					</div>
 				</div>
 			</section>
@@ -294,6 +378,38 @@
 		gap: 1rem;
 		max-width: 36rem;
 		align-content: start;
+	}
+	.controls.wide {
+		max-width: 44rem;
+	}
+	.sessions {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.sessions li {
+		display: flex;
+		align-items: center;
+		gap: 0.85rem;
+		padding: 0.75rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 0.75rem;
+		background: var(--card);
+	}
+	.sinfo {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+	.sinfo small {
+		color: var(--muted);
+	}
+	@media (max-width: 560px) {
+		.sessions li {
+			flex-wrap: wrap;
+		}
 	}
 	.actions {
 		display: flex;
