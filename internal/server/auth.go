@@ -1,0 +1,130 @@
+package server
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/secrets"
+	"github.com/TRC-Loop/krondns/internal/store/db"
+)
+
+const (
+	sessionCookie = "krondns_session"
+	sessionTTL    = 14 * 24 * time.Hour
+	timeFmt       = "2006-01-02T15:04:05.000Z"
+)
+
+func now() string { return time.Now().UTC().Format(timeFmt) }
+
+type userJSON struct {
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"displayName"`
+	Email        string `json:"email,omitempty"`
+	Role         string `json:"role"`
+	AvatarSource string `json:"avatarSource"`
+}
+
+func toUserJSON(u db.User) userJSON {
+	return userJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.AvatarSource}
+}
+
+// dummyHash makes unknown-user logins cost as much as known-user ones.
+var dummyHash, _ = secrets.HashPassword("krondns-dummy-password")
+
+func (s *Server) currentUser(r *http.Request) (db.User, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return db.User{}, false
+	}
+	u, err := s.Q.GetSessionUser(r.Context(), db.GetSessionUserParams{
+		IDHash: auth.HashToken(c.Value), ExpiresAt: now(),
+	})
+	return u, err == nil
+}
+
+// requireUser guards API handlers.
+func (s *Server) requireUser(h func(http.ResponseWriter, *http.Request, db.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u, ok := s.currentUser(r)
+		if !ok {
+			apiError(w, http.StatusUnauthorized, "sign in required")
+			return
+		}
+		h(w, r, u)
+	}
+}
+
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, q *db.Queries, userID int64) error {
+	value, hash := auth.NewToken()
+	exp := time.Now().Add(sessionTTL)
+	if err := q.CreateSession(r.Context(), db.CreateSessionParams{
+		IDHash: hash, UserID: userID, ExpiresAt: exp.UTC().Format(timeFmt),
+	}); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: value, Path: "/", Expires: exp,
+		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode,
+	})
+	return nil
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Login, Password string }
+	if !decode(w, r, &req) {
+		return
+	}
+	login := strings.TrimSpace(req.Login)
+	ip := clientIP(r)
+	pairKey, ipKey := ip+"|"+strings.ToLower(login), ip
+	if s.loginPair.Blocked(pairKey) || s.loginIP.Blocked(ipKey) {
+		w.Header().Set("Retry-After", "900")
+		apiError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return
+	}
+
+	u, err := s.Q.GetUserByLogin(r.Context(), login)
+	hash := dummyHash
+	if err == nil {
+		hash = u.PasswordHash
+	}
+	ok, _ := secrets.VerifyPassword(req.Password, hash)
+	if err != nil || !ok {
+		s.loginPair.Fail(pairKey)
+		s.loginIP.Fail(ipKey)
+		apiError(w, http.StatusUnauthorized, "wrong username or password")
+		return
+	}
+	s.loginPair.Reset(pairKey)
+	if err := s.startSession(w, r, s.Q, u.ID); err != nil {
+		apiError(w, http.StatusInternalServerError, "could not start session")
+		return
+	}
+	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		s.Q.DeleteSession(r.Context(), auth.HashToken(c.Value))
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request, u db.User) {
+	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
+func (s *Server) needsSetup(r *http.Request) (bool, error) {
+	n, err := s.Q.CountUsers(r.Context())
+	return n == 0, err
+}
+
+var errAlreadySetUp = errors.New("already set up")
+
+func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/TRC-Loop/krondns/internal/store/db"
 	_ "modernc.org/sqlite"
 )
 
@@ -16,20 +17,21 @@ var migrations embed.FS
 
 type Store struct {
 	DB *sql.DB
+	Q  *db.Queries
 }
 
 // Open opens the SQLite database in WAL mode and applies pending migrations.
 func Open(path string) (*Store, error) {
 	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)", path)
-	db, err := sql.Open("sqlite", dsn)
+	sqlDB, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	// SQLite allows one writer; a single connection avoids SQLITE_BUSY surprises.
-	db.SetMaxOpenConns(1)
-	s := &Store{DB: db}
+	sqlDB.SetMaxOpenConns(1)
+	s := &Store{DB: sqlDB, Q: db.New(sqlDB)}
 	if err := s.migrate(); err != nil {
-		db.Close()
+		sqlDB.Close()
 		return nil, err
 	}
 	return s, nil

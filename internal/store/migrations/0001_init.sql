@@ -6,10 +6,39 @@
 
 CREATE TABLE users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    email         TEXT NOT NULL UNIQUE,
+    username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    email         TEXT UNIQUE COLLATE NOCASE,      -- optional; NULLs do not collide
+    display_name  TEXT NOT NULL,
     password_hash TEXT NOT NULL,                    -- argon2id (PHC string)
     role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin','user')),
+    avatar_source TEXT NOT NULL DEFAULT 'initials' CHECK (avatar_source IN ('initials','gravatar')),
     created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Instance-wide key/value settings (JSON values). Secrets inside are AEAD-encrypted.
+CREATE TABLE settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Invite links; sent by email or copied by an admin. Only the hash is stored.
+CREATE TABLE invites (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash BLOB NOT NULL UNIQUE,
+    email      TEXT,
+    created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL,
+    used_at    TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Server-side cache of proxied Gravatar images (browsers never contact Gravatar).
+CREATE TABLE avatar_cache (
+    user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data         BLOB,                              -- NULL = Gravatar has no image
+    content_type TEXT,
+    fetched_at   TEXT NOT NULL
 );
 
 CREATE TABLE sessions (

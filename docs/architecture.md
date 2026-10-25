@@ -101,3 +101,12 @@ users ─┬─< sessions
 ## UI rules
 
 Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that collapses on press, neutral shadows only. No glow, no blue-to-purple gradients. Fonts are self-hosted via `@fontsource` (bundled by Vite, no CDN). The Record K logo is always the 7-row version, at every size, and animates as the loader. Errors: SPA routes use `+error.svelte`; the Go server renders a self-contained HTML page (or JSON for `/api/` and non-browser clients) and turns panics into the 500 page.
+
+## Auth and first-run setup
+
+- **Setup code:** while no user exists, startup generates a random single-use `XXXX-XXXX` code (in memory only) and logs it; `install.sh` prints it. Entering it in the wizard yields a 30-minute setup cookie. Five wrong attempts rotate the code. Once the admin exists the gate is closed and the setup endpoints refuse.
+- **Wizard steps:** code, admin account (username, optional display name and email, password), profile picture (Gravatar opt-in), instance name and public URL, signup policy (invite-only or closed), optional SMTP, IP detection sources, update-check opt-in, review.
+- **Sessions:** random cookie value, only its SHA-256 stored, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS. Login is rate limited per IP+username and per IP, and unknown usernames cost the same as wrong passwords. State-changing requests must come from the same origin (the reverse proxy must forward `Host`). Behind a proxy all clients share one IP for rate limiting until trusted-proxy headers are supported.
+- **Gravatar:** opt-in per user, fetched and cached by the server (24 h, negative results cached), so browsers never contact gravatar.com. Only the server IP and the SHA-256 of the email leave.
+- **Settings:** instance-wide key/value rows in `settings`; the SMTP password is sealed with AES-256-GCM (`internal/secrets`, bound to its purpose).
+- **Not built yet:** invites (table exists), SMTP sending, password reset, the settings page, profile editing.

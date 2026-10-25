@@ -49,3 +49,24 @@ code,
 .mono {
 	font-family: var(--font-mono);
 }
+
+/* Inputs read as recessed, the opposite of the raised buttons. */
+.input {
+	width: 100%;
+	padding: 0.65rem 0.85rem;
+	border: 1px solid var(--border);
+	border-radius: 0.65rem;
+	background: var(--bg);
+	color: var(--text);
+	font: 500 0.95rem var(--font-ui);
+	box-shadow: inset 0 2px 0 hsl(0 0% 0% / 0.08);
+}
+.input:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 1px;
+}
+textarea.input {
+	font-family: var(--font-mono);
+	font-size: 0.85rem;
+	resize: vertical;
+}

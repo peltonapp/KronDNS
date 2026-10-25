@@ -11,7 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/TRC-Loop/krondns/internal/auth"
 	"github.com/TRC-Loop/krondns/internal/config"
+	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/server"
 	"github.com/TRC-Loop/krondns/internal/store"
 	"github.com/TRC-Loop/krondns/web"
@@ -52,11 +54,25 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	box, err := secrets.NewBox(cfg.SecretKey)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(cfg.DBPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+
+	// Until the first admin exists, a one-time code (logged here) gates the wizard.
+	gate := auth.NewSetupGate()
+	if n, err := st.Q.CountUsers(context.Background()); err != nil {
+		return err
+	} else if n > 0 {
+		gate.Close()
+	} else {
+		gate.Announce()
+	}
 
 	spa, err := web.Assets()
 	if err != nil {
@@ -64,7 +80,7 @@ func run() error {
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.New(spa),
+		Handler:           server.New(spa, server.Deps{DB: st.DB, Q: st.Q, Box: box, Gate: gate}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

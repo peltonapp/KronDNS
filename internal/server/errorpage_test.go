@@ -5,11 +5,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 )
 
 func TestErrorPages(t *testing.T) {
-	h := New(fstest.MapFS{"index.html": {Data: []byte("spa")}})
+	h, _ := newTestServer(t)
 
 	req := httptest.NewRequest("GET", "/api/nope", nil)
 	req.Header.Set("Accept", "text/html")

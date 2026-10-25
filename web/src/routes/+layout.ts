@@ -1,2 +1,20 @@
+import { redirect } from '@sveltejs/kit';
+import type { User } from '$lib/api';
+
 export const ssr = false;
 export const prerender = false;
+
+export async function load({ url, fetch }) {
+	const status = await (await fetch('/api/setup/status')).json();
+	if (status.needsSetup) {
+		if (url.pathname !== '/setup') redirect(307, '/setup');
+		return { user: null as User | null, needsSetup: true, defaults: status.defaults };
+	}
+	if (url.pathname === '/setup') redirect(307, '/');
+
+	const res = await fetch('/api/auth/me');
+	const user: User | null = res.ok ? await res.json() : null;
+	if (!user && url.pathname !== '/login') redirect(307, '/login');
+	if (user && url.pathname === '/login') redirect(307, '/');
+	return { user, needsSetup: false, defaults: null };
+}
