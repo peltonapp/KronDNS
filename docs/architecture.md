@@ -1,0 +1,92 @@
+# KronDNS architecture
+
+Single static Go binary (no cgo). The SvelteKit SPA is compiled to `web/build` and embedded with `go:embed`. State lives in SQLite (WAL); PostgreSQL is the planned multi-instance backend.
+
+## Components
+
+```
+                 ┌──────────────────────── krondns process ────────────────────────┐
+ browser ──────► │ HTTP server ── REST API ──► services ──► store (SQLite/PG)      │
+   ▲  SSE        │      │  └─ /events (SSE) ◄── event bus ◄─────────┤               │
+   └─────────────│      │                                           │               │
+ dyndns2 client ►│      ├─ /nic/update (dyndns2) ─┐                 │               │
+ webhook caller ►│      └─ /hook/{prefix}.{secret}┴► ip reporter ───┤               │
+ agent ─────────►│                                                  ▼               │
+                 │ scheduler ─► ipdetect (STUN + HTTPS quorum) ► ip reporter        │
+                 │    │                                      │ change only          │
+                 │    ├─ drift checker (authoritative NS)    ▼                      │
+                 │    └─ job worker ◄── jobs (deduped) ◄── fan-out per record      │
+                 │            │ per-provider rate limit + backoff                   │
+                 └────────────┼─────────────────────────────────────────────────────┘
+                              ▼
+                      provider adapters (registrar / DNS APIs, custom URL)
+```
+
+| Package | Responsibility |
+|---|---|
+| `cmd/krondns` | Wiring, config, graceful shutdown |
+| `internal/config` | Environment configuration |
+| `internal/store` | DB access, embedded migrations |
+| `internal/server` | HTTP routing, auth middleware, SPA fallback |
+| `internal/events` | Event log + in-process fan-out to SSE subscribers |
+| `internal/scheduler` | Long-running in-process loops (detect, drift, job worker) |
+| `internal/ipdetect` | STUN + several HTTPS echo endpoints, quorum |
+| `internal/provider` | Adapter interface and implementations |
+| `internal/secrets` | AEAD encryption of provider credentials, key rotation |
+
+## Data flow
+
+1. **Report.** An address arrives from detection, dyndns2, webhook, or agent. All paths call the same *ip reporter*.
+2. **Change detection.** The reporter compares against `hosts.ipv4/ipv6`. No change: stop (record `last seen` only). Change: update the host, append `ip_history`, emit `ip.changed`.
+3. **Fan-out.** For each enabled record of the host, upsert one job. The partial unique index `jobs_one_open_per_record` guarantees at most one open job per record, so rapid flapping collapses into a single job with the latest `desired` value.
+4. **Execute.** The worker claims due jobs, respects the provider's rate limit, calls the adapter, then sets `records.applied_value` and emits `record.updated`. Failures back off exponentially (`run_after`) and mark the record `error` after the retry budget.
+5. **Drift check.** Periodically, query the authoritative nameserver for each record. A mismatch with `applied_value` sets `status = drifted`, writes `drift_checks`, and enqueues a corrective job.
+
+IP detection runs **once per cycle per host**, not once per record.
+
+## IP detection
+
+STUN (UDP) and several HTTPS echo endpoints run in parallel. An address is accepted when a quorum agrees, separately for IPv4 and IPv6. STUN is optional in the sense that restrictive networks block UDP, so the HTTPS path must work alone. The echo endpoint list is configurable and may point to self-hosted endpoints.
+
+## Scheduling and multi-instance
+
+The scheduler is a set of long-running goroutines in the process, with no cron.
+
+- **SQLite (single instance):** straightforward.
+- **PostgreSQL (multi-instance):** jobs are claimed with `SELECT ... FOR UPDATE SKIP LOCKED` and `locked_by/locked_until` leases. Detection and drift loops run on one elected instance via a Postgres advisory lock, otherwise every instance would detect and fan out. `LISTEN/NOTIFY` replaces polling and carries events between instances.
+- The queue and event bus sit behind interfaces from the start so the Postgres implementations are drop-in. SQLite has no `SKIP LOCKED`, so its claim is a single `UPDATE ... RETURNING` inside the sole writer connection.
+
+## Live status (SSE)
+
+`GET /api/events` with cookie-session auth. Each event carries `events.id` as the SSE `id`, so reconnects resume via `Last-Event-ID` by replaying rows after that id. A heartbeat comment is sent periodically to keep proxies from closing the stream. HTTP/2 avoids the per-origin connection limit of HTTP/1.1.
+
+## Security
+
+- **Passwords:** argon2id (PHC string in `users.password_hash`).
+- **Sessions:** random cookie value, only its SHA-256 stored; `HttpOnly`, `Secure`, `SameSite=Lax`.
+- **Provider credentials:** AES-GCM or XChaCha20-Poly1305, stored as `nonce || ciphertext` with a `key_id` for master-key rotation. The master key comes from `KRONDNS_SECRET_KEY`, never the database.
+- **Push tokens:** format `prefix.secret`. `prefix` is a public lookup key (indexed); only `sha256(secret)` is stored, and comparison is constant-time. Tokens are rotatable and revocable. dyndns2 accepts the same token as the password.
+- **Custom URLs (SSRF):** resolve first, then connect to the resolved IP, rejecting loopback, link-local, private, and metadata ranges. Re-validate on redirects. Validating the hostname string alone is not enough (DNS rebinding).
+- **Public endpoints:** `/nic/update` and `/hook/...` are rate-limited per source and per token.
+
+## Schema
+
+See `internal/store/migrations/0001_init.sql` (source of truth).
+
+```
+users ─┬─< sessions
+       ├─< providers ──────────────┐
+       ├─< hosts ─┬─< host_tokens  │
+       │          ├─< ip_history   │
+       │          └─< records >────┘ (records.provider_id → providers)
+       │                 ├─< jobs          (≤1 open per record)
+       │                 └─< drift_checks
+       └─< events
+```
+
+## Open items
+
+- Per-provider rate-limit values and backoff curve.
+- Provider adapter interface (list/upsert record, error classification: retryable vs permanent).
+- Agent protocol (likely a thin client calling the webhook endpoint).
+- PostgreSQL migration dialect handling (separate migration directories vs. a shared subset).

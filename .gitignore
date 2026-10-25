@@ -1,0 +1,11 @@
+/bin/
+*.db
+*.db-shm
+*.db-wal
+.env
+
+# web
+web/node_modules/
+web/.svelte-kit/
+web/build/*
+!web/build/.gitkeep
