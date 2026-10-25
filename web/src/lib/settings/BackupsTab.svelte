@@ -2,7 +2,9 @@
 	import BulkBar from '#lib/BulkBar.svelte';
 	import Check from '#lib/Check.svelte';
 	import SelectHeader from '#lib/SelectHeader.svelte';
-	import { Selection } from '#lib/selection.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
+	import SortSelect from '#lib/SortSelect.svelte';
 	import { runBulk, summarize } from '#lib/bulk';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
@@ -13,7 +15,6 @@
 	import Select from '#lib/Select.svelte';
 	import Status from '#lib/Status.svelte';
 	import Toggle from '#lib/Toggle.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
 	import IconDatabase from '@tabler/icons-svelte/icons/database-export';
 	import IconUpload from '@tabler/icons-svelte/icons/upload';
 	import IconDownload from '@tabler/icons-svelte/icons/download';
@@ -34,16 +35,26 @@
 		keep: number;
 		dir: string;
 		nextRun?: string;
-		items: Backup[];
+		/** How many backups exist, whatever the search shows. */
+		all: number;
 	}
 
-	let st = $state<State | null>(null);
+	// The list pages on the server; the answer also carries the backup settings.
+	const list = new ServerList<Backup, string>('backups', '/api/backups', { id: (b) => b.name, sort: 'newest' });
+	const st = $derived(list.raw as State | null);
+	const sel = list.sel;
+	const pg = list.pg;
 	let msg = $state('');
 	let err = $state('');
 	let busy = $state(false);
 	let fileInput: HTMLInputElement;
-	const pg = new Pagination('backups');
-	const sel = new Selection<string>();
+
+	const SORTS = [
+		{ value: 'newest', label: 'Newest first' },
+		{ value: 'oldest', label: 'Oldest first' },
+		{ value: 'largest', label: 'Largest first' }
+	];
+	const HINTS = [{ key: 'kind', values: ['auto', 'manual', 'pre-update', 'pre-restore', 'uploaded'], text: 'How the backup came about' }];
 
 	const KEEP = [7, 14, 30, 60, 90].map((n) => ({ value: String(n), label: `${n} backups` }));
 	const KINDS: Record<Backup['kind'], { label: string; tone: 'neutral' | 'ok' | 'warn' }> = {
@@ -54,33 +65,17 @@
 		uploaded: { label: 'uploaded', tone: 'neutral' }
 	};
 
-	async function load() {
-		try {
-			st = await api<State>('/api/backups');
-		} catch (x) {
-			err = x instanceof ApiError ? x.message : 'Could not reach the server';
-		}
-	}
-	$effect(() => {
-		load();
-	});
-
-	const order = $derived((st?.items ?? []).map((b) => b.name));
-	const pageNames = $derived(pg.slice(st?.items ?? []).map((b) => b.name));
-	$effect(() => {
-		sel.prune(order);
-	});
+	const load = () => list.load();
 	async function removeSelected() {
-		const picked = (st?.items ?? []).filter((b) => sel.has(b.name));
+		const names = sel.keys;
 		if (!(await confirmDialog({
-			title: `Delete ${picked.length} backup${picked.length === 1 ? '' : 's'}?`,
-			message: 'They are removed from the server. Download any you want to keep first.', confirmLabel: `Delete ${picked.length}`, danger: true
+			title: `Delete ${names.length} backup${names.length === 1 ? '' : 's'}?`,
+			message: 'They are removed from the server. Download any you want to keep first.', confirmLabel: `Delete ${names.length}`, danger: true
 		}))) return;
 		busy = true;
-		const r = await runBulk(picked, (b) => api(`/api/backups/${b.name}`, { method: 'DELETE' }));
+		const r = await runBulk(names, (n) => api(`/api/backups/${n}`, { method: 'DELETE' }));
 		msg = summarize('deleted', r);
-		sel.clear();
-		await load();
+		await list.afterRemoval();
 		busy = false;
 	}
 
@@ -216,14 +211,20 @@
 		</div>
 	</div>
 	<div class="listbody">
-		{#if st && st.items.length === 0}
+		{#if list.error}<Status text={list.error} tone="err" />{/if}
+		{#if list.empty}
 			<EmptyState icon={IconDatabase} title="No backups yet" text="Back up now, or turn on daily backups above." action="Back up now" onclick={backUpNow} />
-		{:else if st}
-			<SelectHeader {sel} page={pageNames} all={order} noun="backups" />
-			<ListShell {pg} total={st.items.length} cols="1.2rem minmax(0, 1fr) 8.5rem 4.5rem 6.8rem" heads={['', 'Created', 'Type', 'Size', '']} noun="backups" rowRem={4.1}>
-				{#each pg.slice(st.items) as b (b.name)}
+		{:else if list.items !== null}
+			<div class="finder">
+				<SearchBox bind:value={list.q} placeholder="Search backups" label="Search backups" hints={HINTS} />
+				<SortSelect key="backups" options={SORTS} bind:value={list.sort} />
+			</div>
+			{#if list.noMatch}<p class="nomatch">No backups match “{list.applied.trim()}”.</p>{/if}
+			<SelectHeader {sel} page={list.ids} total={list.total} onall={() => list.selectAll()} noun="backups" />
+			<ListShell {pg} total={list.total} cols="1.2rem minmax(0, 1fr) 8.5rem 4.5rem 6.8rem" heads={['', 'Created', 'Type', 'Size', '']} noun="backups" rowRem={4.1}>
+				{#each list.items as b (b.name)}
 					<li class:on={sel.has(b.name)}>
-						<Check label="Select the backup from {when(b.createdAt)}" checked={sel.has(b.name)} onclick={(e) => sel.click(b.name, order, e.shiftKey)} />
+						<Check label="Select the backup from {when(b.createdAt)}" checked={sel.has(b.name)} onclick={(e) => list.click(b.name, e.shiftKey)} />
 						<div class="info">
 							<strong>{when(b.createdAt)}</strong>
 							<small>{b.version ? `KronDNS ${b.version}` : 'uploaded file'}</small>
@@ -249,6 +250,18 @@
 <style>
 	section.full {
 		display: block;
+	}
+	.finder {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1rem;
+		flex-wrap: wrap;
+		margin-bottom: 1rem;
+	}
+	.nomatch {
+		margin: 0 0 1rem;
+		color: var(--muted);
 	}
 	.listhead {
 		display: flex;

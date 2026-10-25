@@ -3,14 +3,13 @@
 	import BulkBar from '#lib/BulkBar.svelte';
 	import Check from '#lib/Check.svelte';
 	import SelectHeader from '#lib/SelectHeader.svelte';
-	import { Selection } from '#lib/selection.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
 	import { runBulk, summarize } from '#lib/bulk';
 	import Pager from '#lib/Pager.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
 	import Button from '#lib/Button.svelte';
-	import Card from '#lib/Card.svelte';
 	import CredentialModal, { type Credential, type Kind } from '#lib/CredentialModal.svelte';
 	import EmptyState from '#lib/EmptyState.svelte';
 	import Loader from '#lib/Loader.svelte';
@@ -19,76 +18,50 @@
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 
-	const pg = new Pagination('credentials');
-	const sel = new Selection<number>();
-	let bulkMsg = $state('');
-
 	interface Cred extends Credential { createdAt: string }
 
-	let creds = $state<Cred[] | null>(null);
+	const list = new ServerList<Cred>('credentials', '/api/providers', { sort: 'name' });
+	const sel = list.sel;
+	let bulkMsg = $state('');
 	let kinds = $state<Kind[]>([]);
 	let open = $state(false);
 	let error = $state('');
 	let autoOpened = false; // the dashboard checklist links here with ?add
 
-	let sort = $state('');
-	$effect(() => {
-		void sort;
-		pg.page = 1; // a different order starts from the first page
-	});
 	const SORTS = [
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'name-desc', label: 'Name (Z–A)' },
 		{ value: 'provider', label: 'Provider' },
 		{ value: 'newest', label: 'Newest first' }
 	];
-	const sorted = $derived.by(() => {
-		const list = [...(creds ?? [])];
-		const byName = (a: Cred, b: Cred) => a.name.localeCompare(b.name);
-		switch (sort) {
-			case 'name-desc': return list.sort((a, b) => byName(b, a));
-			case 'provider': return list.sort((a, b) => label(a.kind).localeCompare(label(b.kind)) || byName(a, b));
-			case 'newest': return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-			default: return list.sort(byName);
-		}
-	});
-
-	const order = $derived(sorted.map((c) => c.id));
-	const pageIds = $derived(pg.slice(sorted).map((c) => c.id));
-	$effect(() => {
-		if (creds) sel.prune(creds.map((c) => c.id));
-	});
-
-	async function removeSelected() {
-		const picked = sorted.filter((c) => sel.has(c.id));
-		if (!(await confirmDialog({
-			title: `Delete ${picked.length} credential${picked.length === 1 ? '' : 's'}?`,
-			message: 'The stored credentials are erased. Any that hosts still use cannot be deleted and are skipped.',
-			confirmLabel: `Delete ${picked.length}`, danger: true
-		}))) return;
-		const r = await runBulk(picked, (c) => api(`/api/providers/${c.id}`, { method: 'DELETE' }));
-		bulkMsg = summarize('deleted', r);
-		sel.clear();
-		await load();
-	}
+	// The filter values are the provider ids, so the hint lists them once they are loaded.
+	const hints = $derived([{ key: 'kind', values: kinds.map((k) => k.id), text: 'Only this provider' }]);
 
 	const label = (id: string) => kinds.find((k) => k.id === id)?.label ?? id;
 
-	async function load() {
-		try {
-			[creds, kinds] = await Promise.all([api<Cred[]>('/api/providers'), api<Kind[]>('/api/providers/kinds')]);
-			if (!autoOpened && new URLSearchParams(location.search).has('add')) {
-				autoOpened = true;
-				history.replaceState(null, '', location.pathname);
-				open = true;
-			}
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not load credentials';
-		}
-	}
 	$effect(() => {
-		load();
+		api<Kind[]>('/api/providers/kinds').then((k) => (kinds = k)).catch((e) => (error = e instanceof ApiError ? e.message : 'Could not load providers'));
 	});
+	$effect(() => {
+		if (autoOpened || list.items === null) return;
+		if (new URLSearchParams(location.search).has('add')) {
+			autoOpened = true;
+			history.replaceState(null, '', location.pathname);
+			open = true;
+		}
+	});
+
+	async function removeSelected() {
+		const ids = sel.keys;
+		if (!(await confirmDialog({
+			title: `Delete ${ids.length} credential${ids.length === 1 ? '' : 's'}?`,
+			message: 'The stored credentials are erased. Any that hosts still use cannot be deleted and are skipped.',
+			confirmLabel: `Delete ${ids.length}`, danger: true
+		}))) return;
+		const r = await runBulk(ids, (id) => api(`/api/providers/${id}`, { method: 'DELETE' }));
+		bulkMsg = summarize('deleted', r);
+		await list.afterRemoval();
+	}
 
 	async function remove(c: Cred) {
 		const ok = await confirmDialog({
@@ -99,7 +72,7 @@
 		if (!ok) return;
 		try {
 			await api(`/api/providers/${c.id}`, { method: 'DELETE' });
-			await load();
+			await list.load();
 		} catch (x) {
 			error = x instanceof ApiError ? x.message : 'Could not delete';
 		}
@@ -109,37 +82,41 @@
 <div class="top">
 	<h1>Credentials</h1>
 	<div class="tools">
-		{#if creds && creds.length > 1}<SortSelect key="credentials" options={SORTS} bind:value={sort} />{/if}
+		{#if list.items !== null && !list.empty}
+			<SearchBox bind:value={list.q} placeholder="Search credentials" label="Search credentials" {hints} />
+			<SortSelect key="credentials" options={SORTS} bind:value={list.sort} />
+		{/if}
 		<Button onclick={() => (open = true)}><IconPlus size={18} /> Create credential</Button>
 	</div>
 </div>
 <p class="lead">Access KronDNS uses to change records at your DNS provider. Each is checked when you add it and stored encrypted.</p>
 
-{#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if error || list.error}<p class="err" role="alert">{error || list.error}</p>{/if}
 
-{#if creds === null}
+{#if list.items === null}
 	<Loader text="Loading…" />
-{:else if creds.length === 0}
+{:else if list.empty}
 	<EmptyState icon={IconPlug} title="No credentials yet" text="A credential gives KronDNS access to your DNS provider. You can also create one while adding a host." action="Create your first credential" onclick={() => (open = true)} />
 {:else}
-	<SelectHeader {sel} page={pageIds} all={order} noun="credentials" />
+	{#if list.noMatch}<p class="nomatch">No credentials match “{list.applied.trim()}”.</p>{/if}
+	<SelectHeader {sel} page={list.ids} total={list.total} onall={() => list.selectAll()} noun="credentials" />
 	<ul class="list">
-		{#each pg.slice(sorted) as c (c.id)}
+		{#each list.items as c (c.id)}
 			<li class:on={sel.has(c.id)}>
-				<Check label="Select {c.name}" checked={sel.has(c.id)} onclick={(e) => sel.click(c.id, order, e.shiftKey)} />
+				<Check label="Select {c.name}" checked={sel.has(c.id)} onclick={(e) => list.click(c.id, e.shiftKey)} />
 				<div><strong>{c.name}</strong><small>{label(c.kind)}</small></div>
 				<button class="icon" aria-label="Delete {c.name}" onclick={() => remove(c)}><IconTrash size={20} /></button>
 			</li>
 		{/each}
 	</ul>
-	<Pager {pg} total={sorted.length} noun="credentials" />
+	<Pager pg={list.pg} total={list.total} noun="credentials" />
 	<Status text={bulkMsg} />
 	<BulkBar count={sel.count} noun={sel.count === 1 ? 'credential selected' : 'credentials selected'} onclear={() => sel.clear()}>
 		<Button type="button" variant="danger" onclick={removeSelected}><IconTrash size={18} /> Delete</Button>
 	</BulkBar>
 {/if}
 
-<CredentialModal {open} {kinds} onclose={() => (open = false)} oncreated={async () => { open = false; await load(); }} />
+<CredentialModal {open} {kinds} onclose={() => (open = false)} oncreated={async () => { open = false; await list.load(); }} />
 
 <style>
 	.tools {
@@ -205,8 +182,8 @@
 		background: var(--secondary);
 		color: var(--danger);
 	}
-	.empty {
-		margin: 0;
+	.nomatch {
+		margin: 1.5rem 0 0;
 		color: var(--muted);
 	}
 	.err {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The row above a list: a checkbox that selects the rows on this page, and once the
-	// whole page is selected a link to select every row of every page.
+	// whole page is selected a link to select every row that matches (on every page).
 	import Check from './Check.svelte';
 	import type { Selection } from './selection.svelte';
 
@@ -8,16 +8,27 @@
 	let {
 		sel,
 		page,
-		all,
+		total,
+		onall,
 		noun = 'items'
-	}: { sel: Selection<any>; page: K[]; all: K[]; noun?: string } = $props();
+	}: {
+		sel: Selection<any>;
+		/** The ids on the page being shown. */
+		page: K[];
+		/** How many rows match in all. */
+		total: number;
+		/** Select all of them; the ids of other pages are fetched when this runs. */
+		onall: () => void | Promise<void>;
+		noun?: string;
+	} = $props();
 
 	const onPage = $derived(page.filter((k) => sel.has(k)).length);
 	const pageFull = $derived(page.length > 0 && onPage === page.length);
-	const allFull = $derived(all.length > 0 && all.every((k) => sel.has(k)));
+	const allFull = $derived(total > 0 && sel.count >= total);
+	let busy = $state(false);
 </script>
 
-{#if all.length > 1}
+{#if total > 1}
 	<div class="head">
 		<Check
 			label={pageFull ? `Clear the ${page.length} ${noun} on this page` : `Select the ${page.length} ${noun} on this page`}
@@ -26,10 +37,10 @@
 			onclick={() => sel.setMany(page, !pageFull)}
 		/>
 		<span class="txt">
-			{#if sel.count === 0}Select {noun}{:else}{sel.count} of {all.length} selected{/if}
+			{#if sel.count === 0}Select {noun}{:else}{sel.count} of {total} selected{/if}
 		</span>
-		{#if pageFull && !allFull && all.length > page.length}
-			<button type="button" class="link" onclick={() => sel.setMany(all, true)}>Select all {all.length}</button>
+		{#if pageFull && !allFull && total > page.length}
+			<button type="button" class="link" disabled={busy} onclick={async () => { busy = true; try { await onall(); } finally { busy = false; } }}>Select all {total}</button>
 		{/if}
 		<span class="tip">Shift-click to select a range</span>
 	</div>

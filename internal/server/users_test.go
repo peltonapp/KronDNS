@@ -52,7 +52,7 @@ func TestAdminCreatesUsers(t *testing.T) {
 func TestLastAdminIsProtected(t *testing.T) {
 	v := newDNSEnv(t)
 	var users []adminUserJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/users", nil, v.admin), &users)
+	decodeList(t, do(t, v.h, "GET", "/api/users", nil, v.admin), &users)
 	me := users[0]
 	if rec := do(t, v.h, "DELETE", "/api/users/"+itoa(me.ID), nil, v.admin); rec.Code != 409 {
 		t.Fatalf("deleting yourself = %d", rec.Code)
@@ -74,7 +74,7 @@ func TestDeletingAUserRemovesTheirData(t *testing.T) {
 		t.Fatalf("host = %d", rec.Code)
 	}
 	var users []adminUserJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/users", nil, v.admin), &users)
+	decodeList(t, do(t, v.h, "GET", "/api/users", nil, v.admin), &users)
 	var bobID int64
 	for _, u := range users {
 		if u.Username == "bob" {

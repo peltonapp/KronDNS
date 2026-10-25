@@ -287,7 +287,7 @@ func TestSessionManagement(t *testing.T) {
 	phone, laptop := login(), login()
 
 	var list []sessionJSON
-	decodeInto(t, do(t, h, "GET", "/api/sessions", nil, here), &list)
+	decodeList(t, do(t, h, "GET", "/api/sessions", nil, here), &list)
 	if len(list) != 3 {
 		t.Fatalf("sessions = %d, want 3", len(list))
 	}
@@ -346,7 +346,7 @@ func TestCannotRevokeAnotherUsersSession(t *testing.T) {
 	}
 	bob := cookie(do(t, v.h, "POST", "/api/auth/login", map[string]string{"login": "bob", "password": "another long passphrase"}), sessionCookie)
 	var list []sessionJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/sessions", nil, v.admin), &list)
+	decodeList(t, do(t, v.h, "GET", "/api/sessions", nil, v.admin), &list)
 	if rec := do(t, v.h, "DELETE", "/api/sessions/"+list[0].ID, nil, bob); rec.Code != 404 {
 		t.Fatalf("bob revoked the admin's session: %d", rec.Code)
 	}

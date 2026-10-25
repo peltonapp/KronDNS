@@ -62,7 +62,19 @@ func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request, _ db.
 		return
 	}
 	cfg := loadBackupSettings(r.Context(), s.Q)
-	resp := map[string]any{"enabled": cfg.Enabled, "keep": cfg.Keep, "dir": m.Dir, "items": items}
+	req := parseList(r, "newest", backupSorts, "kind")
+	found := s.filterBackups(items, req)
+	if req.IDs {
+		names := make([]string, len(found))
+		for i, b := range found {
+			names[i] = b.Name
+		}
+		writeJSON(w, http.StatusOK, idsJSON[string]{IDs: names, Total: len(names)})
+		return
+	}
+	pg := pageSlice(found, req)
+	resp := map[string]any{"enabled": cfg.Enabled, "keep": cfg.Keep, "dir": m.Dir,
+		"items": pg.Items, "total": pg.Total, "page": pg.Page, "size": pg.Size, "all": len(items)}
 	if cfg.Enabled {
 		resp["nextRun"] = backup.NextRun(time.Now())
 	}

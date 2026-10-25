@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pager from '#lib/Pager.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
 	import Status from '#lib/Status.svelte';
 	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -23,7 +24,7 @@
 	import DetectionTab from '#lib/settings/DetectionTab.svelte';
 	import EmailTab from '#lib/settings/EmailTab.svelte';
 
-	const spg = new Pagination('sessions');
+	const slist = new ServerList<Sess, string>('sessions', '/api/sessions', { sort: 'recent' });
 
 	let { data } = $props();
 	const user = $derived(data.user as User);
@@ -121,17 +122,7 @@
 
 	// --- sessions --------------------------------------------------------
 	interface Sess { id: string; userAgent: string; ip: string; createdAt: string; lastSeenAt: string; current: boolean }
-	let sessions = $state<Sess[]>([]);
-	let sessErr = $state('');
-
-	async function loadSessions() {
-		try {
-			sessions = await api<Sess[]>('/api/sessions');
-			sessErr = '';
-		} catch (e) {
-			sessErr = e instanceof ApiError ? e.message : 'Could not load sessions';
-		}
-	}
+	const loadSessions = () => slist.load();
 	$effect(() => {
 		if (tab === 'security') loadSessions();
 	});
@@ -285,9 +276,10 @@
 					<p>Devices that are signed in to your account. Sign out any you don't recognise.</p>
 				</div>
 				<div class="controls wide">
-					<Status tone="err" text={sessErr} />
+					<Status tone="err" text={slist.error} />
+					{#if slist.total > 10 || slist.applied}<SearchBox bind:value={slist.q} placeholder="Search by browser or address" label="Search sessions" />{/if}
 					<ul class="sessions">
-						{#each spg.slice(sessions) as x (x.id)}
+						{#each slist.items ?? [] as x (x.id)}
 							<li>
 								<IconDevices size={22} />
 								<div class="sinfo">
@@ -298,9 +290,9 @@
 							</li>
 						{/each}
 					</ul>
-					<Pager pg={spg} total={sessions.length} noun="sessions" />
+					<Pager pg={slist.pg} total={slist.total} noun="sessions" />
 					<div class="row">
-						<Button variant="secondary" onclick={revokeOthers} disabled={sessions.length < 2}>Sign out other devices</Button>
+						<Button variant="secondary" onclick={revokeOthers} disabled={slist.total < 2 && !slist.applied}>Sign out other devices</Button>
 						<Button variant="danger" onclick={revokeAll}>Sign out everywhere</Button>
 					</div>
 				</div>

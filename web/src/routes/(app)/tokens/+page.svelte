@@ -15,41 +15,30 @@
 	import Modal from '#lib/Modal.svelte';
 	import SelectHeader from '#lib/SelectHeader.svelte';
 	import Status from '#lib/Status.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
-	import { Selection } from '#lib/selection.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
+	import SortSelect from '#lib/SortSelect.svelte';
 	import { runBulk, summarize } from '#lib/bulk';
 	import IconKey from '@tabler/icons-svelte/icons/key';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 
-	const pg = new Pagination('tokens');
-	const sel = new Selection<number>();
-
 	interface Tok { id: number; prefix: string; label: string; createdAt: string; lastUsedAt?: string; revoked: boolean }
-	let tokens = $state<Tok[] | null>(null);
-	let loadErr = $state('');
+	const list = new ServerList<Tok>('tokens', '/api/api-tokens', { sort: 'newest' });
+	const sel = list.sel;
+	const pg = list.pg;
 	let bulkMsg = $state('');
 	const origin = typeof location === 'undefined' ? '' : location.origin;
 
-	async function load() {
-		try {
-			tokens = await api<Tok[]>('/api/api-tokens');
-		} catch (x) {
-			loadErr = x instanceof ApiError ? x.message : 'Could not reach the server';
-			tokens = [];
-		}
-	}
-	$effect(() => {
-		load();
-	});
-
+	const SORTS = [
+		{ value: 'newest', label: 'Newest first' },
+		{ value: 'oldest', label: 'Oldest first' },
+		{ value: 'label', label: 'Label (A–Z)' },
+		{ value: 'used', label: 'Recently used' }
+	];
+	const HINTS = [{ key: 'status', values: ['active', 'revoked'], text: 'Live tokens, or revoked ones' }];
 	// Revoked tokens stay in the list as history, but there is nothing left to do to them.
-	const live = $derived((tokens ?? []).filter((t) => !t.revoked));
-	const liveIds = $derived(live.map((t) => t.id));
-	const pageIds = $derived(pg.slice(tokens ?? []).filter((t) => !t.revoked).map((t) => t.id));
-	$effect(() => {
-		sel.prune(liveIds);
-	});
+	const liveOnPage = $derived((list.items ?? []).filter((t) => !t.revoked).map((t) => t.id));
 
 	// --- create ---------------------------------------------------------------
 	let open = $state(false);
@@ -69,7 +58,7 @@
 			const r = await api<{ token: string }>('/api/api-tokens', { body: { label } });
 			fresh = r.token;
 			pg.page = 1;
-			await load();
+			await list.load();
 		} catch (x) {
 			err = x instanceof ApiError ? x.message : 'Could not reach the server';
 		}
@@ -78,18 +67,17 @@
 	async function revoke(t: Tok) {
 		if (!(await confirmDialog({ title: `Revoke token ${t.prefix}?`, message: 'Anything calling the webhook with it stops working.', confirmLabel: 'Revoke', danger: true }))) return;
 		await api(`/api/api-tokens/${t.id}`, { method: 'DELETE' });
-		await load();
+		await list.load();
 	}
 	async function revokeSelected() {
-		const picked = live.filter((t) => sel.has(t.id));
+		const ids = sel.keys;
 		if (!(await confirmDialog({
-			title: `Revoke ${picked.length} token${picked.length === 1 ? '' : 's'}?`,
-			message: 'Anything calling the webhook with them stops working.', confirmLabel: `Revoke ${picked.length}`, danger: true
+			title: `Revoke ${ids.length} token${ids.length === 1 ? '' : 's'}?`,
+			message: 'Anything calling the webhook with them stops working.', confirmLabel: `Revoke ${ids.length}`, danger: true
 		}))) return;
-		const r = await runBulk(picked, (t) => api(`/api/api-tokens/${t.id}`, { method: 'DELETE' }));
+		const r = await runBulk(ids, (id) => api(`/api/api-tokens/${id}`, { method: 'DELETE' }));
 		bulkMsg = summarize('revoked', r);
-		sel.clear();
-		await load();
+		await list.afterRemoval();
 	}
 
 	const tok = $derived(fresh ?? '<token>');
@@ -102,6 +90,10 @@
 <div class="top">
 	<h1>Tokens</h1>
 	<div class="tools">
+		{#if list.items !== null && !list.empty}
+			<SearchBox bind:value={list.q} placeholder="Search tokens" label="Search tokens" hints={HINTS} />
+			<SortSelect key="tokens" options={SORTS} bind:value={list.sort} />
+		{/if}
 		<Button onclick={openCreate}><IconPlus size={18} /> Create token</Button>
 	</div>
 </div>
@@ -110,18 +102,19 @@
 	password. It can do only that, and you can revoke it at any time.
 </p>
 
-{#if loadErr}<p class="err" role="alert">{loadErr}</p>{/if}
+{#if list.error}<p class="err" role="alert">{list.error}</p>{/if}
 
-{#if tokens === null}
+{#if list.items === null}
 	<Loader text="Loading…" />
-{:else if tokens.length === 0}
+{:else if list.empty}
 	<EmptyState icon={IconKey} title="No tokens yet" text="Create a token, then call the webhook with it from a script, a cron job or your router." action="Create your first token" onclick={openCreate} />
 {:else}
-	<SelectHeader {sel} page={pageIds} all={liveIds} noun="tokens" />
-	<ListShell {pg} total={tokens.length} cols="1.2rem 10.5rem minmax(0, 1fr) 9rem 2.6rem" heads={['', 'Token', 'Label', 'Last used', '']} noun="tokens" rowRem={3.6}>
-		{#each pg.slice(tokens) as t (t.id)}
+	{#if list.noMatch}<p class="nomatch">No tokens match “{list.applied.trim()}”.</p>{/if}
+	<SelectHeader {sel} page={liveOnPage} total={list.selectable} onall={() => list.selectAll()} noun="tokens" />
+	<ListShell {pg} total={list.total} cols="1.2rem 10.5rem minmax(0, 1fr) 9rem 2.6rem" heads={['', 'Token', 'Label', 'Last used', '']} noun="tokens" rowRem={3.6}>
+		{#each list.items as t (t.id)}
 			<li class:on={sel.has(t.id)}>
-				{#if t.revoked}<span class="nocheck" aria-hidden="true"></span>{:else}<Check label="Select token {t.prefix}" checked={sel.has(t.id)} onclick={(e) => sel.click(t.id, liveIds, e.shiftKey)} />{/if}
+				{#if t.revoked}<span class="nocheck" aria-hidden="true"></span>{:else}<Check label="Select token {t.prefix}" checked={sel.has(t.id)} onclick={(e) => list.click(t.id, e.shiftKey)} />{/if}
 				<strong class="mono">{t.prefix}</strong>
 				<span class="label">{t.label || 'no label'}</span>
 				<span class="used">{t.lastUsedAt ? ago(t.lastUsedAt) : 'never'}</span>
@@ -207,6 +200,16 @@
 	.err {
 		color: var(--danger);
 		font-weight: 600;
+	}
+	.nomatch {
+		margin: 0 0 1rem;
+		color: var(--muted);
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		flex-wrap: wrap;
 	}
 	.inner {
 		display: grid;

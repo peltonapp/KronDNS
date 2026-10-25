@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pager from '#lib/Pager.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
 	import CopyButton from '#lib/CopyButton.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { ago } from '#lib/time';
@@ -11,7 +12,10 @@
 	import Loader from '#lib/Loader.svelte';
 	import IconCheck from '@tabler/icons-svelte/icons/check';
 
-	const apg = new Pagination('activity');
+	interface Ev { id: number; kind: string; payload: Record<string, string>; createdAt: string }
+	// The activity feed is its own paged, searchable list; it follows new events every 10 s.
+	const activity = new ServerList<Ev>('activity', '/api/activity', { sort: 'newest', poll: 10000 });
+	const HINTS = [{ key: 'kind', values: ['updated', 'changed', 'failed'], text: 'Kind of event' }];
 
 	interface Dash {
 		hosts: number;
@@ -21,7 +25,6 @@
 		updates24h: number;
 		failed24h: number;
 		chart: { day: string; updates: number; changes: number; failed: number }[];
-		activity: { id: number; kind: string; payload: Record<string, string>; createdAt: string }[];
 	}
 
 	let { data } = $props();
@@ -42,7 +45,7 @@
 		return () => clearInterval(t);
 	});
 
-	function describe(e: Dash['activity'][number]): { text: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' } {
+	function describe(e: Ev): { text: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' } {
 		const p = e.payload;
 		switch (e.kind) {
 			case 'ip.changed':
@@ -173,11 +176,13 @@
 		</Card>
 		<Card>
 			<h2>Activity</h2>
-			{#if d.activity.length === 0}
+			{#if activity.empty}
 				<p class="sub">Nothing yet. Events appear here as addresses change.</p>
-			{:else}
+			{:else if activity.items !== null}
+				<SearchBox bind:value={activity.q} placeholder="Search activity" label="Search activity" hints={HINTS} />
+				{#if activity.noMatch}<p class="sub">No events match “{activity.applied.trim()}”.</p>{/if}
 				<ul class="feed">
-					{#each apg.slice(d.activity) as e (e.id)}
+					{#each activity.items as e (e.id)}
 						{@const x = describe(e)}
 						<li>
 							<Badge tone={x.tone}>{label[e.kind] ?? e.kind}</Badge>
@@ -186,7 +191,7 @@
 						</li>
 					{/each}
 				</ul>
-				<Pager pg={apg} total={d.activity.length} noun="events" />
+				<Pager pg={activity.pg} total={activity.total} noun="events" />
 			{/if}
 		</Card>
 	</div>

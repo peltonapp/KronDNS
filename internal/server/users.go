@@ -28,19 +28,6 @@ type adminUserJSON struct {
 	Self        bool   `json:"self"`
 }
 
-func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request, me db.User) {
-	rows, err := s.Q.ListUsers(r.Context())
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "database error")
-		return
-	}
-	out := make([]adminUserJSON, 0, len(rows))
-	for _, u := range rows {
-		out = append(out, adminUserJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.CreatedAt, u.ID == me.ID})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 // checkNewAccount validates the fields shared by "admin creates user" and "invite accepted".
 func checkNewAccount(username, displayName, email, password string) (string, error) {
 	username = strings.TrimSpace(username)
@@ -227,19 +214,6 @@ type inviteJSON struct {
 	Role      string `json:"role"`
 	ExpiresAt string `json:"expiresAt"`
 	CreatedAt string `json:"createdAt"`
-}
-
-func (s *Server) handleListInvites(w http.ResponseWriter, r *http.Request, _ db.User) {
-	rows, err := s.Q.ListPendingInvites(r.Context(), now())
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "database error")
-		return
-	}
-	out := make([]inviteJSON, 0, len(rows))
-	for _, i := range rows {
-		out = append(out, inviteJSON{i.ID, i.Email.String, i.Role, i.ExpiresAt, i.CreatedAt})
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleCreateInvite(w http.ResponseWriter, r *http.Request, me db.User) {

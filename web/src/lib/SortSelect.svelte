@@ -5,7 +5,7 @@
 	let { key, options, value = $bindable('') }: { key: string; options: Option[]; value?: string } = $props();
 
 	$effect(() => {
-		if (value) return;
+		if (value && options.some((o) => o.value === value)) return; // a remembered order that no longer exists falls back
 		let saved = '';
 		try {
 			saved = localStorage.getItem(`krondns.sort.${key}`) ?? '';

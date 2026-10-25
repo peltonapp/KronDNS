@@ -94,6 +94,18 @@ func decodeInto(t *testing.T, rec *httptest.ResponseRecorder, dst any) {
 	}
 }
 
+// decodeList reads the items of a paged list response into dst (a pointer to a slice).
+func decodeList(t *testing.T, rec *httptest.ResponseRecorder, dst any) {
+	t.Helper()
+	var page struct {
+		Items json.RawMessage `json:"items"`
+	}
+	decodeInto(t, rec, &page)
+	if err := json.Unmarshal(page.Items, dst); err != nil {
+		t.Fatalf("bad items %q: %v", page.Items, err)
+	}
+}
+
 func TestProviderCredentialsVerifiedAndNeverReturned(t *testing.T) {
 	v := newDNSEnv(t)
 	body := map[string]any{"kind": "cloudflare", "name": "cf", "credentials": map[string]string{"apiToken": "SECRET-TOKEN"}}
@@ -106,7 +118,7 @@ func TestProviderCredentialsVerifiedAndNeverReturned(t *testing.T) {
 		t.Fatalf("failed verify = %d %s", rec.Code, rec.Body)
 	}
 	var list []providerJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/providers", nil, v.admin), &list)
+	decodeList(t, do(t, v.h, "GET", "/api/providers", nil, v.admin), &list)
 	if len(list) != 0 {
 		t.Fatal("unverified credentials were stored")
 	}
@@ -255,7 +267,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 		t.Fatalf("foreign host delete = %d", rec.Code)
 	}
 	var hosts []hostJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/hosts", nil, bob), &hosts)
+	decodeList(t, do(t, v.h, "GET", "/api/hosts", nil, bob), &hosts)
 	var recs []recordJSON
 	decodeInto(t, do(t, v.h, "GET", "/api/records", nil, bob), &recs)
 	if len(hosts) != 0 || len(recs) != 0 {
@@ -338,7 +350,7 @@ func TestHostFromDomainValidation(t *testing.T) {
 	}
 	// Nothing was created by the failed attempts.
 	var hosts []hostJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &hosts)
+	decodeList(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &hosts)
 	if len(hosts) != 0 {
 		t.Fatalf("failed requests left hosts behind: %+v", hosts)
 	}
@@ -379,7 +391,6 @@ func TestDashboardReflectsActivityPerUser(t *testing.T) {
 		Updates24h  int64
 		Failed24h   int64
 		Chart       []dayCount
-		Activity    []activityJSON
 	}
 	decodeInto(t, do(t, v.h, "GET", "/api/dashboard", nil, v.admin), &d)
 	if d.Credentials != 1 {
@@ -398,25 +409,28 @@ func TestDashboardReflectsActivityPerUser(t *testing.T) {
 	if today.Updates != 1 || today.Changes != 1 {
 		t.Fatalf("today = %+v", today)
 	}
+	var act []activityJSON
+	decodeList(t, do(t, v.h, "GET", "/api/activity", nil, v.admin), &act)
 	kinds := map[string]bool{}
-	for _, a := range d.Activity {
+	for _, a := range act {
 		kinds[a.Kind] = true
 	}
 	if !kinds["record.updated"] || !kinds["ip.changed"] {
-		t.Fatalf("activity = %+v", d.Activity)
+		t.Fatalf("activity = %+v", act)
 	}
 
 	// Another user sees none of it.
 	v.createUser(t, "bob", "user")
 	bob := v.login(t, "bob", "a long passphrase")
 	var theirs struct {
-		Hosts    int64
-		Activity []activityJSON
-		IPs      map[string]string
+		Hosts int64
+		IPs   map[string]string
 	}
 	decodeInto(t, do(t, v.h, "GET", "/api/dashboard", nil, bob), &theirs)
-	if theirs.Hosts != 0 || len(theirs.Activity) != 0 || theirs.IPs["ipv4"] != "" {
-		t.Fatalf("bob sees admin's data: %+v", theirs)
+	var theirAct []activityJSON
+	decodeList(t, do(t, v.h, "GET", "/api/activity", nil, bob), &theirAct)
+	if theirs.Hosts != 0 || len(theirAct) != 0 || theirs.IPs["ipv4"] != "" {
+		t.Fatalf("bob sees admin's data: %+v %+v", theirs, theirAct)
 	}
 	if do(t, v.h, "GET", "/api/dashboard", nil).Code != 401 {
 		t.Fatal("anonymous dashboard")
@@ -532,14 +546,14 @@ func TestTriggerAuthAndIsolation(t *testing.T) {
 	// A host token is not a trigger token.
 	_, hostToken := func() (int64, string) {
 		var l []hostJSON
-		decodeInto(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &l)
+		decodeList(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &l)
 		return l[0].ID, ""
 	}()
 	_ = hostToken
 
 	token := v.apiToken(t, v.admin)
 	var toks []apiTokenJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/api-tokens", nil, v.admin), &toks)
+	decodeList(t, do(t, v.h, "GET", "/api/api-tokens", nil, v.admin), &toks)
 	if len(toks) != 1 || strings.Contains(strings.Join([]string{toks[0].Prefix}, ""), ".") {
 		t.Fatalf("tokens = %+v", toks)
 	}

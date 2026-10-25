@@ -2,10 +2,10 @@
 	import BulkBar from '#lib/BulkBar.svelte';
 	import Check from '#lib/Check.svelte';
 	import SelectHeader from '#lib/SelectHeader.svelte';
-	import { Selection } from '#lib/selection.svelte';
 	import { runBulk, summarize } from '#lib/bulk';
 	import Pager from '#lib/Pager.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
 	import CopyButton from '#lib/CopyButton.svelte';
 	import Status from '#lib/Status.svelte';
 	import PasswordInput from '#lib/PasswordInput.svelte';
@@ -27,42 +27,25 @@
 	import IconUserPlus from '@tabler/icons-svelte/icons/user-plus';
 	import IconMail from '@tabler/icons-svelte/icons/mail';
 
-	const ipg = new Pagination('invites');
+	interface U { id: number; username: string; displayName: string; email?: string; role: 'admin' | 'user'; self: boolean; createdAt: string }
+	interface Inv { id: number; email?: string; role: string; expiresAt: string }
 
-	const pg = new Pagination('users');
-	const sel = new Selection<number>();
-	const isel = new Selection<number>();
+	const list = new ServerList<U>('users', '/api/users', { sort: 'name' });
+	const ilist = new ServerList<Inv>('invites', '/api/invites', { sort: 'newest' });
+	const sel = list.sel;
+	const isel = ilist.sel;
 	let bulkMsg = $state('');
+	let error = $state('');
 
 	let { data } = $props();
 	$effect(() => {
 		if (data.user && data.user.role !== 'admin') goto('/');
 	});
 
-	interface U { id: number; username: string; displayName: string; email?: string; role: 'admin' | 'user'; self: boolean; createdAt: string }
-	interface Inv { id: number; email?: string; role: string; expiresAt: string }
-
-	let users = $state<U[] | null>(null);
-	let invites = $state<Inv[]>([]);
-	let error = $state('');
-
 	async function load() {
-		try {
-			[users, invites] = await Promise.all([api<U[]>('/api/users'), api<Inv[]>('/api/invites')]);
-			error = '';
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not load users';
-		}
+		await Promise.all([list.load(), ilist.load()]);
 	}
-	$effect(() => {
-		load();
-	});
 
-	let sort = $state('');
-	$effect(() => {
-		void sort;
-		pg.page = 1; // a different order starts from the first page
-	});
 	const SORTS = [
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'name-desc', label: 'Name (Z–A)' },
@@ -70,17 +53,8 @@
 		{ value: 'newest', label: 'Newest first' },
 		{ value: 'oldest', label: 'Oldest first' }
 	];
-	const sorted = $derived.by(() => {
-		const list = [...(users ?? [])];
-		const byName = (a: U, b: U) => a.displayName.localeCompare(b.displayName);
-		switch (sort) {
-			case 'name-desc': return list.sort((a, b) => byName(b, a));
-			case 'role': return list.sort((a, b) => (a.role === b.role ? byName(a, b) : a.role === 'admin' ? -1 : 1));
-			case 'newest': return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-			case 'oldest': return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-			default: return list.sort(byName);
-		}
-	});
+	const HINTS = [{ key: 'role', values: ['admin', 'user'], text: 'Only this role' }];
+	const INVITE_HINTS = [{ key: 'role', values: ['admin', 'user'], text: 'Role the invite gives' }];
 
 	// --- create user ------------------------------------------------------
 	let createOpen = $state(false);
@@ -159,39 +133,26 @@
 			error = x instanceof ApiError ? x.message : 'Could not delete the user';
 		}
 	}
-	// You cannot select yourself: removing your own account from a list is never what was meant.
-	const others = $derived(sorted.filter((u) => !u.self));
-	const order = $derived(others.map((u) => u.id));
-	const pageIds = $derived(pg.slice(sorted).filter((u) => !u.self).map((u) => u.id));
-	const iorder = $derived(invites.map((i) => i.id));
-	const ipageIds = $derived(ipg.slice(invites).map((i) => i.id));
-	$effect(() => {
-		sel.prune(others.map((u) => u.id));
-		isel.prune(invites.map((i) => i.id));
-	});
-
 	async function removeSelected() {
-		const picked = others.filter((u) => sel.has(u.id));
+		const ids = sel.keys;
 		if (!(await confirmDialog({
-			title: `Delete ${picked.length} user${picked.length === 1 ? '' : 's'}?`,
+			title: `Delete ${ids.length} user${ids.length === 1 ? '' : 's'}?`,
 			message: 'Their accounts, hosts, records and tokens are removed from KronDNS. DNS records at the provider are not touched.',
-			confirmLabel: `Delete ${picked.length}`, danger: true
+			confirmLabel: `Delete ${ids.length}`, danger: true
 		}))) return;
-		const r = await runBulk(picked, (u) => api(`/api/users/${u.id}`, { method: 'DELETE' }));
+		const r = await runBulk(ids, (id) => api(`/api/users/${id}`, { method: 'DELETE' }));
 		bulkMsg = summarize('deleted', r);
-		sel.clear();
-		await load();
+		await list.afterRemoval();
 	}
 	async function revokeSelected() {
-		const picked = invites.filter((i) => isel.has(i.id));
+		const ids = isel.keys;
 		if (!(await confirmDialog({
-			title: `Revoke ${picked.length} invite${picked.length === 1 ? '' : 's'}?`,
-			message: 'The links stop working immediately.', confirmLabel: `Revoke ${picked.length}`, danger: true
+			title: `Revoke ${ids.length} invite${ids.length === 1 ? '' : 's'}?`,
+			message: 'The links stop working immediately.', confirmLabel: `Revoke ${ids.length}`, danger: true
 		}))) return;
-		const r = await runBulk(picked, (i) => api(`/api/invites/${i.id}`, { method: 'DELETE' }));
+		const r = await runBulk(ids, (id) => api(`/api/invites/${id}`, { method: 'DELETE' }));
 		bulkMsg = summarize('revoked', r);
-		isel.clear();
-		await load();
+		await ilist.afterRemoval();
 	}
 
 	const expires = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -200,23 +161,27 @@
 <div class="top">
 	<h1>Users</h1>
 	<div class="btns">
-		{#if users && users.length > 1}<SortSelect key="users" options={SORTS} bind:value={sort} />{/if}
+		{#if list.items !== null && !list.empty}
+			<SearchBox bind:value={list.q} placeholder="Search users" label="Search users" hints={HINTS} />
+			<SortSelect key="users" options={SORTS} bind:value={list.sort} />
+		{/if}
 		<Button variant="secondary" onclick={openCreate}><IconUserPlus size={18} /> Create user</Button>
 		<Button onclick={openInvite}><IconMail size={18} /> Invite</Button>
 	</div>
 </div>
 <p class="lead">Invite people with a link (copied or emailed), or create accounts yourself. You can always do both.</p>
 
-{#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if error || list.error}<p class="err" role="alert">{error || list.error}</p>{/if}
 
-{#if users === null}
+{#if list.items === null}
 	<Loader text="Loading…" />
 {:else}
-	<SelectHeader {sel} page={pageIds} all={order} noun="users" />
+	{#if list.noMatch}<p class="nomatch">No users match “{list.applied.trim()}”.</p>{/if}
+	<SelectHeader {sel} page={list.ids.filter((id) => id !== (list.items ?? []).find((u) => u.self)?.id)} total={list.selectable} onall={() => list.selectAll()} noun="users" />
 	<ul class="list">
-		{#each pg.slice(sorted) as u (u.id)}
+		{#each list.items as u (u.id)}
 			<li class:on={sel.has(u.id)}>
-				{#if u.self}<span class="nocheck" aria-hidden="true"></span>{:else}<Check label="Select {u.displayName}" checked={sel.has(u.id)} onclick={(e) => sel.click(u.id, order, e.shiftKey)} />{/if}
+				{#if u.self}<span class="nocheck" aria-hidden="true"></span>{:else}<Check label="Select {u.displayName}" checked={sel.has(u.id)} onclick={(e) => list.click(u.id, e.shiftKey)} />{/if}
 				<img src="/api/avatar/{u.id}" alt="" width="40" height="40" />
 				<div class="who">
 					<strong>{u.displayName} {#if u.self}<Badge>you</Badge>{/if}</strong>
@@ -234,20 +199,24 @@
 			</li>
 		{/each}
 	</ul>
-	<Pager {pg} total={sorted.length} noun="users" />
+	<Pager pg={list.pg} total={list.total} noun="users" />
 	<BulkBar count={sel.count} noun={sel.count === 1 ? 'user selected' : 'users selected'} onclear={() => sel.clear()}>
 		<Button type="button" variant="danger" onclick={removeSelected}><IconTrash size={18} /> Delete</Button>
 	</BulkBar>
 
 	<Status text={bulkMsg} />
 
-	{#if invites.length}
-		<h2>Pending invites</h2>
-		<SelectHeader sel={isel} page={ipageIds} all={iorder} noun="invites" />
+	{#if ilist.items !== null && (!ilist.empty || ilist.applied)}
+		<div class="invhead">
+			<h2>Pending invites</h2>
+			{#if ilist.total > 5 || ilist.applied}<SearchBox bind:value={ilist.q} placeholder="Search invites" label="Search invites" hints={INVITE_HINTS} />{/if}
+		</div>
+		{#if ilist.noMatch}<p class="nomatch">No invites match “{ilist.applied.trim()}”.</p>{/if}
+		<SelectHeader sel={isel} page={ilist.ids} total={ilist.total} onall={() => ilist.selectAll()} noun="invites" />
 		<ul class="list">
-			{#each ipg.slice(invites) as i (i.id)}
+			{#each ilist.items as i (i.id)}
 				<li class:on={isel.has(i.id)}>
-					<Check label="Select invite {i.email || 'link'}" checked={isel.has(i.id)} onclick={(e) => isel.click(i.id, iorder, e.shiftKey)} />
+					<Check label="Select invite {i.email || 'link'}" checked={isel.has(i.id)} onclick={(e) => ilist.click(i.id, e.shiftKey)} />
 					<div class="who">
 						<strong>{i.email || 'Link invite'}</strong>
 						<small>{i.role} · expires {expires(i.expiresAt)}</small>
@@ -256,7 +225,7 @@
 				</li>
 			{/each}
 		</ul>
-		<Pager pg={ipg} total={invites.length} noun="invites" />
+		<Pager pg={ilist.pg} total={ilist.total} noun="invites" />
 		<BulkBar count={isel.count} noun={isel.count === 1 ? 'invite selected' : 'invites selected'} onclear={() => isel.clear()}>
 			<Button type="button" variant="danger" onclick={revokeSelected}><IconTrash size={18} /> Revoke</Button>
 		</BulkBar>
@@ -340,6 +309,21 @@
 		flex-wrap: wrap;
 	}
 	h1,
+	.invhead {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+		margin-top: 2rem;
+	}
+	.invhead h2 {
+		margin: 0;
+	}
+	.nomatch {
+		margin: 0 0 1rem;
+		color: var(--muted);
+	}
 	h2 {
 		margin: 0;
 	}

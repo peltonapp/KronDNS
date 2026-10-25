@@ -68,19 +68,6 @@ type apiTokenJSON struct {
 	Revoked    bool   `json:"revoked"`
 }
 
-func (s *Server) handleListAPITokens(w http.ResponseWriter, r *http.Request, u db.User) {
-	rows, err := s.Q.ListAPITokens(r.Context(), u.ID)
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "database error")
-		return
-	}
-	out := make([]apiTokenJSON, 0, len(rows))
-	for _, t := range rows {
-		out = append(out, apiTokenJSON{t.ID, t.Prefix, t.Label, t.CreatedAt, t.LastUsedAt.String, t.RevokedAt.Valid})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 func (s *Server) handleCreateAPIToken(w http.ResponseWriter, r *http.Request, u db.User) {
 	var req struct{ Label string }
 	if !decode(w, r, &req) {

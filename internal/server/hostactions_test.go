@@ -95,7 +95,7 @@ func TestSyncNeverTouchesOtherUsersHosts(t *testing.T) {
 		t.Fatalf("bulk delete = %d", rec.Code)
 	}
 	var list []hostJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/hosts", nil, sam), &list)
+	decodeList(t, do(t, v.h, "GET", "/api/hosts", nil, sam), &list)
 	if len(list) != 1 {
 		t.Errorf("another user's host was deleted: %+v", list)
 	}
@@ -145,7 +145,7 @@ func TestBulkDeleteHosts(t *testing.T) {
 	a := v.hostFor(t, "a.example.com", "push", v.admin)
 	b := v.hostFor(t, "b.example.com", "push", v.admin)
 	v.hostFor(t, "c.example.com", "push", v.admin)
-	for name, body := range map[string]any{"empty": map[string]any{"ids": []int64{}}, "too many": map[string]any{"ids": make([]int64, 501)}} {
+	for name, body := range map[string]any{"empty": map[string]any{"ids": []int64{}}, "too many": map[string]any{"ids": make([]int64, maxBulk+1)}} {
 		if rec := v.post(t, "/api/hosts/bulk-delete", body, v.admin); rec.Code != 400 {
 			t.Errorf("%s = %d", name, rec.Code)
 		}
@@ -157,7 +157,7 @@ func TestBulkDeleteHosts(t *testing.T) {
 		t.Fatalf("bulk delete = %d %+v", rec.Code, out)
 	}
 	var list []hostJSON
-	decodeInto(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &list)
+	decodeList(t, do(t, v.h, "GET", "/api/hosts", nil, v.admin), &list)
 	if len(list) != 1 || list[0].Name != "c.example.com" {
 		t.Errorf("remaining = %+v", list)
 	}

@@ -133,6 +133,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/api-tokens", s.requireUser(s.handleCreateAPIToken))
 	mux.HandleFunc("DELETE /api/api-tokens/{id}", s.requireUser(s.handleRevokeAPIToken))
 	mux.HandleFunc("GET /api/dashboard", s.requireUser(s.handleDashboard))
+	mux.HandleFunc("GET /api/activity", s.requireUser(s.handleListActivity))
 	mux.HandleFunc("GET /api/sessions", s.requireUser(s.handleListSessions))
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.requireUser(s.handleRevokeSession))
 	mux.HandleFunc("POST /api/sessions/revoke-others", s.requireUser(s.handleRevokeOtherSessions))

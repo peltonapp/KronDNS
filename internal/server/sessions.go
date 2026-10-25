@@ -28,20 +28,6 @@ func clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
-func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request, u db.User) {
-	rows, err := s.Q.ListSessions(r.Context(), db.ListSessionsParams{UserID: u.ID, ExpiresAt: now()})
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "database error")
-		return
-	}
-	cur := s.currentHash(r)
-	out := make([]sessionJSON, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, sessionJSON{row.PublicID.String, row.UserAgent, row.Ip, row.CreatedAt, row.LastSeenAt, bytes.Equal(row.IDHash, cur)})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 // handleRevokeSession signs out one session. Revoking the current one is allowed
 // and behaves like a normal sign out.
 func (s *Server) handleRevokeSession(w http.ResponseWriter, r *http.Request, u db.User) {

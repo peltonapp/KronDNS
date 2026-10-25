@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pager from '#lib/Pager.svelte';
-	import { Pagination } from '#lib/paginate.svelte';
+	import { ServerList } from '#lib/serverlist.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
 	import CopyButton from '#lib/CopyButton.svelte';
 	import Status from '#lib/Status.svelte';
 	import { api, ApiError } from '#lib/api';
@@ -24,50 +25,31 @@
 	import BulkBar from '#lib/BulkBar.svelte';
 	import Check from '#lib/Check.svelte';
 	import SelectHeader from '#lib/SelectHeader.svelte';
-	import { Selection } from '#lib/selection.svelte';
 
-	const pg = new Pagination('hosts');
-	const sel = new Selection<number>();
-
-	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string }
-	interface Rec { id: number; hostId: number; providerId: number; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
+	interface Rec { id: number; providerId: number; provider: string; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
+	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string; records: Rec[] }
 	interface Token { id: number; prefix: string; label: string; lastUsedAt?: string; revoked: boolean }
 
-	let hosts = $state<Host[] | null>(null);
-	let records = $state<Rec[]>([]);
-	let creds = $state<Credential[]>([]);
+	// The list pages, sorts and searches on the server; status changes come from the
+	// background worker, so it also refreshes every few seconds.
+	const list = new ServerList<Host>('hosts', '/api/hosts', { poll: 5000, sort: 'name' });
+	const sel = list.sel;
 	let kinds = $state<Kind[]>([]);
-	let loadErr = $state('');
 	let autoOpened = false; // the dashboard checklist links here with ?add
 
-	async function load() {
-		try {
-			[hosts, records, creds, kinds] = await Promise.all([
-				api<Host[]>('/api/hosts'), api<Rec[]>('/api/records'), api<Credential[]>('/api/providers'), api<Kind[]>('/api/providers/kinds')
-			]);
-			loadErr = '';
-			if (!autoOpened && new URLSearchParams(location.search).has('add')) {
-				autoOpened = true;
-				history.replaceState(null, '', location.pathname);
-				openAdd();
-			}
-		} catch (e) {
-			loadErr = e instanceof ApiError ? e.message : 'Could not load hosts';
-		}
-	}
-	// Status changes come from the background worker, so refresh periodically.
 	$effect(() => {
-		load();
-		const t = setInterval(load, 5000);
-		return () => clearInterval(t);
+		api<Kind[]>('/api/providers/kinds').then((k) => (kinds = k)).catch(() => {});
+	});
+	// The first answer of the list may open the "add host" dialog the dashboard asked for.
+	$effect(() => {
+		if (autoOpened || list.items === null || kinds.length === 0) return;
+		if (new URLSearchParams(location.search).has('add')) {
+			autoOpened = true;
+			history.replaceState(null, '', location.pathname);
+			openAdd();
+		}
 	});
 
-	// --- sorting ----------------------------------------------------------
-	let sort = $state('');
-	$effect(() => {
-		void sort;
-		pg.page = 1; // a different order starts from the first page
-	});
 	const SORTS = [
 		{ value: 'name', label: 'Name (A–Z)' },
 		{ value: 'name-desc', label: 'Name (Z–A)' },
@@ -75,34 +57,24 @@
 		{ value: 'updated', label: 'Recently updated' },
 		{ value: 'mode', label: 'Auto-detect first' }
 	];
-	const severity = (id: number) => {
-		const st = records.filter((r) => r.hostId === id).map((r) => r.status);
-		return st.includes('error') ? 3 : st.some((x) => x !== 'ok') ? 2 : st.length ? 1 : 0;
-	};
-	const sorted = $derived.by(() => {
-		const list = [...(hosts ?? [])];
-		const byName = (a: Host, b: Host) => a.name.localeCompare(b.name);
-		switch (sort) {
-			case 'name-desc': return list.sort((a, b) => byName(b, a));
-			case 'problems': return list.sort((a, b) => severity(b.id) - severity(a.id) || byName(a, b));
-			case 'updated': return list.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || byName(a, b));
-			case 'mode': return list.sort((a, b) => (a.mode === b.mode ? byName(a, b) : a.mode === 'detect' ? -1 : 1));
-			default: return list.sort(byName);
-		}
-	});
-
-	const order = $derived(sorted.map((h) => h.id));
-	const pageIds = $derived(pg.slice(sorted).map((h) => h.id));
-	$effect(() => {
-		if (hosts) sel.prune(hosts.map((h) => h.id));
-	});
+	const HINTS = [
+		{ key: 'mode', values: ['detect', 'push'], text: 'How the address is found' },
+		{ key: 'status', values: ['ok', 'pending', 'error', 'drifted'], text: 'A record is in this state' },
+		{ key: 'type', values: ['a', 'aaaa'], text: 'Has an A or AAAA record' },
+		{ key: 'provider', values: [], text: 'Provider or credential name, e.g. provider:cloudflare' }
+	];
 
 	// --- update now / recheck IP -------------------------------------------
 	let act = $state<{ text: string; tone: 'ok' | 'err' }>({ text: '', tone: 'ok' });
 	let acting = $state(false);
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+	const MAX_BULK = 5000; // what the server takes in one request
 	async function updateNow(ids?: number[]) {
+		if (ids && ids.length > MAX_BULK) {
+			act = { text: `Select at most ${MAX_BULK} hosts for one update. “Update all now” covers every host.`, tone: 'err' };
+			return;
+		}
 		acting = true;
 		act = { text: '', tone: 'ok' };
 		try {
@@ -116,7 +88,7 @@
 			act = r.detectError
 				? { text: `Could not find your address (${r.detectError}). ${plural(queued, 'record')} re-applied with the last known one.`, tone: 'err' }
 				: { text: `${plural(r.hosts.length, 'host')} updated, ${plural(queued, 'record')} queued.${ip}`, tone: 'ok' };
-			await load();
+			await list.load();
 		} catch (x) {
 			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
 		} finally {
@@ -131,7 +103,7 @@
 			const r = await api<{ ipv4: string; ipv6: string; hosts: number }>('/api/ip/recheck', { method: 'POST' });
 			const ips = [r.ipv4 && `IPv4 ${r.ipv4}`, r.ipv6 && `IPv6 ${r.ipv6}`].filter(Boolean).join(' · ');
 			act = { text: `Your address is ${ips}. ${r.hosts ? `${plural(r.hosts, 'auto-detect host')} checked.` : 'No host uses auto-detect.'}`, tone: 'ok' };
-			await load();
+			await list.load();
 		} catch (x) {
 			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
 		} finally {
@@ -149,10 +121,12 @@
 		if (!ok) return;
 		acting = true;
 		try {
-			const r = await api<{ deleted: number }>('/api/hosts/bulk-delete', { body: { ids } });
-			act = { text: `${plural(r.deleted, 'host')} deleted.`, tone: 'ok' };
-			sel.clear();
-			await load();
+			let deleted = 0;
+			for (let i = 0; i < ids.length; i += 1000) { // a very large selection goes in pieces
+				deleted += (await api<{ deleted: number }>('/api/hosts/bulk-delete', { body: { ids: ids.slice(i, i + 1000) } })).deleted;
+			}
+			act = { text: `${plural(deleted, 'host')} deleted.`, tone: 'ok' };
+			await list.afterRemoval();
 		} catch (x) {
 			act = { text: x instanceof ApiError ? x.message : 'Could not reach the server', tone: 'err' };
 		} finally {
@@ -161,7 +135,6 @@
 	}
 
 	const tone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' ? 'bad' : 'warn');
-	const credName = (id: number) => creds.find((c) => c.id === id)?.name ?? '?';
 	const origin = typeof location === 'undefined' ? '' : location.origin;
 
 	// --- add host ---------------------------------------------------------
@@ -174,17 +147,28 @@
 	let busy = $state(false);
 	let created = $state<{ host: Host; token?: { token: string; prefix: string } } | null>(null);
 
-	const credsOfKind = $derived(creds.filter((c) => c.kind === f.kind));
+	// The credentials of the chosen provider, fetched when it changes (a Select, not a list page).
+	let credsOfKind = $state<Credential[]>([]);
+	async function loadCreds(kind: string) {
+		try {
+			credsOfKind = (await api<{ items: Credential[] }>(`/api/providers?size=100&sort=name&q=${encodeURIComponent('kind:' + kind)}`)).items;
+		} catch {
+			credsOfKind = [];
+		}
+	}
 
-	function openAdd() {
+	async function openAdd() {
 		f = { domain: '', mode: 'detect', kind: kinds[0]?.id ?? '', cred: '', v4: true, v6: false, ttl: 120, zone: '' };
 		needZone = false;
 		err = null;
 		created = null;
 		addOpen = true;
+		await loadCreds(f.kind);
+		f.cred = credsOfKind[0]?.id ?? '';
 	}
 	// Choosing a provider pre-selects its first credential, if there is one.
-	function onKind() {
+	async function onKind() {
+		await loadCreds(f.kind);
 		f.cred = credsOfKind[0]?.id ?? '';
 	}
 	function onCred(v: string | number) {
@@ -192,8 +176,8 @@
 	}
 	async function credentialCreated(c: Credential) {
 		credOpen = false;
-		creds = await api<Credential[]>('/api/providers');
 		f.kind = c.kind;
+		await loadCreds(c.kind);
 		f.cred = c.id;
 	}
 
@@ -219,7 +203,7 @@
 			let token: { token: string; prefix: string } | undefined;
 			if (f.mode === 'push') token = await api(`/api/hosts/${r.host.id}/tokens`, { body: { label: 'default' } });
 			created = { host: r.host, token };
-			await load();
+			await list.load();
 			if (!token) addOpen = false;
 		} catch (x) {
 			if (x instanceof ApiError) {
@@ -239,7 +223,7 @@
 		});
 		if (!ok) return;
 		await api(`/api/hosts/${h.id}`, { method: 'DELETE' });
-		await load();
+		await list.load();
 	}
 
 	// --- tokens -----------------------------------------------------------
@@ -271,8 +255,11 @@
 <div class="top">
 	<h1>Hosts</h1>
 	<div class="tools">
-		{#if hosts && hosts.length > 1}<SortSelect key="hosts" options={SORTS} bind:value={sort} />{/if}
-		{#if hosts && hosts.length > 0}
+		{#if !list.empty && list.items !== null}
+			<SearchBox bind:value={list.q} placeholder="Search hosts" label="Search hosts" hints={HINTS} />
+			<SortSelect key="hosts" options={SORTS} bind:value={list.sort} />
+		{/if}
+		{#if !list.empty && list.items !== null}
 			<Button variant="secondary" onclick={recheckIP} disabled={acting}><IconRadar size={18} /> Recheck IP</Button>
 			<Button variant="secondary" onclick={() => updateNow()} disabled={acting}><IconRefresh size={18} /> Update all now</Button>
 		{/if}
@@ -281,24 +268,27 @@
 </div>
 <p class="lead">A host is a domain name whose address KronDNS keeps up to date at your DNS provider.</p>
 
-{#if loadErr}<p class="err" role="alert">{loadErr}</p>{/if}
-{#if hosts && hosts.length > 0}<Status text={act.text} tone={act.tone} />{/if}
+{#if list.error}<p class="err" role="alert">{list.error}</p>{/if}
+{#if !list.empty && list.items !== null}<Status text={act.text} tone={act.tone} />{/if}
 
-{#if hosts === null}
+{#if list.items === null}
 	<Loader text="Loading…" />
-{:else if hosts.length === 0}
+{:else if list.empty}
 	<EmptyState icon={IconWorld} title="No hosts yet" text="A host is a domain whose address KronDNS keeps up to date at your DNS provider." action="Add your first host" onclick={openAdd} />
 {/if}
 
-<SelectHeader {sel} page={pageIds} all={order} noun="hosts" />
+{#if list.noMatch}
+	<p class="nomatch">No hosts match “{list.applied.trim()}”.</p>
+{/if}
+<SelectHeader {sel} page={list.ids} total={list.total} onall={() => list.selectAll()} noun="hosts" />
 <div class="hosts">
-	{#each pg.slice(sorted) as h (h.id)}
-		{@const hrecs = records.filter((r) => r.hostId === h.id)}
+	{#each list.items ?? [] as h (h.id)}
+		{@const hrecs = h.records}
 		<div class="hostwrap" class:on={sel.has(h.id)}>
 		<Card>
 			<div class="hhead">
 				<div class="id">
-					<Check label="Select {h.name}" checked={sel.has(h.id)} onclick={(e) => sel.click(h.id, order, e.shiftKey)} />
+					<Check label="Select {h.name}" checked={sel.has(h.id)} onclick={(e) => list.click(h.id, e.shiftKey)} />
 					<h2 class="mono">{h.name}</h2>
 					<Badge>{h.mode === 'detect' ? 'auto-detect' : 'push'}</Badge>
 				</div>
@@ -312,7 +302,7 @@
 				{#each hrecs as r (r.id)}
 					<li>
 						<div class="rname">
-							<span><strong>{r.type}</strong> <small>· {credName(r.providerId)} · TTL {r.ttl}</small></span>
+							<span><strong>{r.type}</strong> <small>· {r.provider} · TTL {r.ttl}</small></span>
 							{#if r.lastError}<small class="errtext">{r.lastError}</small>{/if}
 						</div>
 						<div class="rside">
@@ -326,7 +316,7 @@
 		</div>
 	{/each}
 </div>
-<Pager {pg} total={sorted.length} noun="hosts" />
+<Pager pg={list.pg} total={list.total} noun="hosts" />
 <BulkBar count={sel.count} noun={sel.count === 1 ? 'host selected' : 'hosts selected'} onclear={() => sel.clear()}>
 	<Button type="button" variant="secondary" onclick={() => updateNow(sel.keys)} disabled={acting}><IconRefresh size={18} /> Update now</Button>
 	<Button type="button" variant="danger" onclick={deleteSelected} disabled={acting}><IconTrash size={18} /> Delete</Button>
@@ -665,8 +655,8 @@
 		opacity: 0.4;
 		cursor: default;
 	}
-	.empty {
-		margin: 0;
+	.nomatch {
+		margin: 0 0 1rem;
 		color: var(--muted);
 	}
 	.err {

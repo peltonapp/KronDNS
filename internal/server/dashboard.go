@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"sort"
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/store/db"
@@ -45,23 +44,18 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, u db.Us
 
 	// "Current IP": the most recently updated address, preferring hosts that
 	// detect it themselves (that is this server's own public address).
-	hosts, _ := s.Q.ListHosts(ctx, u.ID)
-	sort.SliceStable(hosts, func(i, j int) bool {
-		if (hosts[i].Mode == "detect") != (hosts[j].Mode == "detect") {
-			return hosts[i].Mode == "detect"
-		}
-		return hosts[i].UpdatedAt.String > hosts[j].UpdatedAt.String
-	})
 	ips := map[string]string{}
-	for _, h := range hosts {
-		if ips["ipv4"] == "" && h.Ipv4.String != "" {
-			ips["ipv4"], ips["ipv4Host"], ips["updatedAt"] = h.Ipv4.String, h.Name, h.UpdatedAt.String
+	for _, fam := range []string{"ipv4", "ipv6"} {
+		var name, ip, at string
+		err := s.DB.QueryRowContext(ctx, `SELECT name, `+fam+`, COALESCE(updated_at, '') FROM hosts
+			WHERE user_id = ? AND COALESCE(`+fam+`, '') <> ''
+			ORDER BY (mode = 'detect') DESC, COALESCE(updated_at, '') DESC LIMIT 1`, u.ID).Scan(&name, &ip, &at)
+		if err != nil {
+			continue
 		}
-		if ips["ipv6"] == "" && h.Ipv6.String != "" {
-			ips["ipv6"], ips["ipv6Host"] = h.Ipv6.String, h.Name
-			if ips["updatedAt"] == "" {
-				ips["updatedAt"] = h.UpdatedAt.String
-			}
+		ips[fam], ips[fam+"Host"] = ip, name
+		if ips["updatedAt"] == "" {
+			ips["updatedAt"] = at
 		}
 	}
 
@@ -74,7 +68,6 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, u db.Us
 		chart[i] = dayCount{Day: d}
 		byDay[d] = &chart[i]
 	}
-	var updates24h, failed24h int64
 	startOfWindow := since.Format("2006-01-02") + "T00:00:00.000Z"
 	if rows, err := s.Q.EventCountsByDay(ctx, db.EventCountsByDayParams{UserID: sql64(u.ID), CreatedAt: startOfWindow}); err == nil {
 		for _, row := range rows {
@@ -93,25 +86,11 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, u db.Us
 		}
 	}
 	cutoff := time.Now().UTC().Add(-24 * time.Hour).Format(timeFmt)
-	recent, _ := s.Q.ListRecentEvents(ctx, db.ListRecentEventsParams{UserID: sql64(u.ID), Limit: 12})
-	activity := make([]activityJSON, 0, len(recent))
-	for _, e := range recent {
-		activity = append(activity, activityJSON{e.ID, e.Kind, json.RawMessage(e.Payload), e.CreatedAt})
-	}
-	// 24 h totals come from a bounded window of recent events.
-	if all, err := s.Q.ListRecentEvents(ctx, db.ListRecentEventsParams{UserID: sql64(u.ID), Limit: 1000}); err == nil {
-		for _, e := range all {
-			if e.CreatedAt < cutoff {
-				break
-			}
-			switch e.Kind {
-			case "record.updated":
-				updates24h++
-			case "job.failed":
-				failed24h++
-			}
-		}
-	}
+	var updates24h, failed24h int64
+	s.DB.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(kind = 'record.updated'), 0), COALESCE(SUM(kind = 'job.failed'), 0)
+		FROM events WHERE user_id = ? AND created_at >= ? AND kind IN ('record.updated', 'job.failed')`,
+		u.ID, cutoff).Scan(&updates24h, &failed24h)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"hosts":       nHosts,
@@ -121,6 +100,5 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, u db.Us
 		"updates24h":  updates24h,
 		"failed24h":   failed24h,
 		"chart":       chart,
-		"activity":    activity,
 	})
 }

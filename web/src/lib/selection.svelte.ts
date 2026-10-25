@@ -15,6 +15,10 @@ export class Selection<K extends string | number = number> {
 	get keys(): K[] {
 		return [...this.set];
 	}
+	/** The row of the last click, where a Shift-click range starts. */
+	get anchorKey(): K | null {
+		return this.anchor;
+	}
 	has(k: K) {
 		return this.set.has(k);
 	}

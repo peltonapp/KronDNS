@@ -39,19 +39,6 @@ type providerJSON struct {
 	CreatedAt string `json:"createdAt"`
 }
 
-func (s *Server) handleListProviders(w http.ResponseWriter, r *http.Request, u db.User) {
-	rows, err := s.Q.ListProviders(r.Context(), u.ID)
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "database error")
-		return
-	}
-	out := make([]providerJSON, 0, len(rows))
-	for _, p := range rows { // credentials are never returned
-		out = append(out, providerJSON{p.ID, p.Kind, p.Name, p.CreatedAt})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 func (s *Server) handleCreateProvider(w http.ResponseWriter, r *http.Request, u db.User) {
 	var req struct {
 		Kind        string            `json:"kind"`
@@ -151,19 +138,6 @@ func (s *Server) ownHost(w http.ResponseWriter, r *http.Request, u db.User, id i
 		return db.Host{}, false
 	}
 	return h, true
-}
-
-func (s *Server) handleListHosts(w http.ResponseWriter, r *http.Request, u db.User) {
-	rows, err := s.Q.ListHosts(r.Context(), u.ID)
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "database error")
-		return
-	}
-	out := make([]hostJSON, 0, len(rows))
-	for _, h := range rows {
-		out = append(out, toHostJSON(h))
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // providerAdapter decrypts a stored credential and builds its adapter.

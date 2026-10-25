@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/store/db"
@@ -12,19 +13,41 @@ import (
 // userHosts returns the signed-in user's hosts, restricted to ids when given. Ids that
 // are not theirs are simply not returned, so nothing can be learned about other users.
 func (s *Server) userHosts(ctx context.Context, u db.User, ids []int64) ([]db.Host, error) {
-	all, err := s.Q.ListHosts(ctx, u.ID)
-	if err != nil || len(ids) == 0 {
-		return all, err
+	if len(ids) == 0 {
+		return s.Q.ListHosts(ctx, u.ID)
 	}
-	want := make(map[int64]bool, len(ids))
-	for _, id := range ids {
-		want[id] = true
+	ph := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, u.ID)
+	for i, id := range ids {
+		ph[i] = "?"
+		args = append(args, id)
 	}
-	var out []db.Host
-	for _, h := range all {
-		if want[h.ID] {
-			out = append(out, h)
+	rows, err := s.DB.QueryContext(ctx, "SELECT id FROM hosts WHERE user_id = ? AND id IN ("+strings.Join(ph, ",")+") ORDER BY name", args...)
+	if err != nil {
+		return nil, err
+	}
+	// The database has a single connection: read every id before asking for the hosts.
+	var found []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
 		}
+		found = append(found, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]db.Host, 0, len(found))
+	for _, id := range found {
+		h, err := s.Q.GetHost(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
 	}
 	return out, nil
 }
@@ -41,7 +64,8 @@ func (s *Server) limitedAction(w http.ResponseWriter, u db.User, what string) bo
 	return true
 }
 
-const maxBulk = 500
+// maxBulk is how many hosts one bulk request may name ("select all" can pick many more).
+const maxBulk = 5000
 
 // handleSyncHosts is the "Update now" button: find the public address again and make
 // the given hosts (or all of them, when no ids are sent) match at their providers.
@@ -114,7 +138,7 @@ func (s *Server) handleBulkDeleteHosts(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	if len(req.IDs) == 0 || len(req.IDs) > maxBulk {
-		apiError(w, http.StatusBadRequest, "choose between 1 and 500 hosts")
+		apiError(w, http.StatusBadRequest, "choose between 1 and 5000 hosts")
 		return
 	}
 	deleted := 0
