@@ -20,7 +20,7 @@
 	type StepId =
 		| 'code' | 'username' | 'displayName' | 'email' | 'password' | 'avatar'
 		| 'instanceName' | 'publicUrl' | 'smtp' | 'smtpServer' | 'smtpAuth' | 'smtpFrom'
-		| 'https' | 'stun' | 'updates' | 'review';
+		| 'https' | 'stun' | 'updates' | 'backups' | 'review';
 
 	const titles: Record<StepId, string> = {
 		code: 'Enter your setup code',
@@ -38,6 +38,7 @@
 		https: 'IP echo endpoints',
 		stun: 'STUN servers',
 		updates: 'Update checks',
+		backups: 'Backups',
 		review: 'All set?'
 	};
 	// Which step owns which server-side field error.
@@ -56,7 +57,7 @@
 		if (email.trim()) s.push('avatar');
 		s.push('instanceName', 'publicUrl', 'smtp');
 		if (useSmtp) s.push('smtpServer', 'smtpAuth', 'smtpFrom');
-		s.push('https', 'stun', 'updates', 'review');
+		s.push('https', 'stun', 'updates', 'backups', 'review');
 		return s;
 	});
 
@@ -81,6 +82,7 @@
 	let stun = $state((data.defaults?.ipSources.stun ?? []).join('\n'));
 	let https = $state((data.defaults?.ipSources.https ?? []).join('\n'));
 	let updateCheck = $state(false);
+	let backups = $state(true);
 
 	const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dur = reduced ? 0 : 260;
@@ -158,7 +160,7 @@
 			await api('/api/setup/complete', {
 				body: {
 					username, email: email.trim(), displayName, password, gravatar: gravatar && !!email.trim(),
-					instanceName, publicUrl, updateCheck,
+					instanceName, publicUrl, updateCheck, backups,
 					smtp: useSmtp ? { ...smtp, port: Number(smtp.port) } : null,
 					ipSources: { stun: lines(stun), https: lines(https) }
 				}
@@ -299,8 +301,14 @@
 									<textarea class="input" rows="4" bind:value={stun}></textarea>
 								</Field>
 							{:else if step === 'updates'}
-								<p class="lead">Let KronDNS check GitHub for new releases? Only the version number is requested. Without it the update button stays disabled.</p>
+								<p class="lead">Let KronDNS check GitHub for new releases once a day? Only the version number is requested. You can always check by hand under Settings, About.</p>
 								<Toggle bind:checked={updateCheck} label="Update checks" />
+							{:else if step === 'backups'}
+								<p class="lead">
+									Back up KronDNS every night at 03:00 (server time) and keep the last 14? A backup holds your users, hosts, tokens and settings.
+									Provider credentials in it are encrypted with your <code>KRONDNS_SECRET_KEY</code>, which is <strong>not</strong> in the backup, so store that key somewhere safe too.
+								</p>
+								<Toggle bind:checked={backups} label="Daily backups" />
 							{:else if busy}
 								<Loader text="Setting up…" />
 							{:else}
@@ -312,6 +320,7 @@
 																		<dt>Email</dt><dd>{useSmtp ? smtp.host : 'Not set up'}</dd>
 									<dt>IP sources</dt><dd>{lines(https).length} HTTPS · {lines(stun).length} STUN</dd>
 									<dt>Update checks</dt><dd>{updateCheck ? 'Enabled' : 'Disabled'}</dd>
+									<dt>Backups</dt><dd>{backups ? 'Daily at 03:00' : 'Off'}</dd>
 								</dl>
 								{#if error}<p class="err" role="alert">{error}</p>{/if}
 							{/if}

@@ -13,6 +13,7 @@
 	import GravatarPreview from '#lib/GravatarPreview.svelte';
 	import Modal from '#lib/Modal.svelte';
 	import PasswordMeter from '#lib/PasswordMeter.svelte';
+	import BackupsTab from '#lib/settings/BackupsTab.svelte';
 	import ThemePicker from '#lib/ThemePicker.svelte';
 	import Toggle from '#lib/Toggle.svelte';
 	import { fade } from 'svelte/transition';
@@ -27,8 +28,8 @@
 	const user = $derived(data.user as User);
 
 	// --- tabs ------------------------------------------------------------
-	type Tab = 'profile' | 'security' | 'instance' | 'detection' | 'email' | 'about';
-	const ALL: Tab[] = ['profile', 'security', 'instance', 'detection', 'email', 'about'];
+	type Tab = 'profile' | 'security' | 'instance' | 'detection' | 'email' | 'backups' | 'about';
+	const ALL: Tab[] = ['profile', 'security', 'instance', 'detection', 'email', 'backups', 'about'];
 	const isAdmin = $derived(user.role === 'admin');
 	const tabs = $derived<{ id: Tab; label: string }[]>([
 		{ id: 'profile', label: 'Profile' },
@@ -37,7 +38,8 @@
 			? [
 					{ id: 'instance' as Tab, label: 'Instance' },
 					{ id: 'detection' as Tab, label: 'IP detection' },
-					{ id: 'email' as Tab, label: 'Email' }
+					{ id: 'email' as Tab, label: 'Email' },
+					{ id: 'backups' as Tab, label: 'Backups' }
 				]
 			: []),
 		{ id: 'about', label: 'About' }
@@ -327,6 +329,8 @@
 			<DetectionTab />
 		{:else if tab === 'email' && isAdmin}
 			<EmailTab userEmail={user.email ?? ''} />
+		{:else if tab === 'backups' && isAdmin}
+			<BackupsTab />
 		{:else if tab === 'about'}
 			<AboutTab />
 		{/if}

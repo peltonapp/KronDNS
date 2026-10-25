@@ -20,6 +20,8 @@ type Config struct {
 	// (UPDATER_URL, UPDATER_SECRET). Without both, Settings only reports new versions.
 	UpdaterURL    string
 	UpdaterSecret string
+	// BackupDir holds database backups (KRONDNS_BACKUP_DIR, default: "backups" beside the database).
+	BackupDir string
 	// ReleasesAPI overrides where the latest release is looked up (KRONDNS_RELEASES_API).
 	ReleasesAPI string
 }
@@ -33,6 +35,7 @@ func Load() (Config, error) {
 		UpdaterURL:    strings.TrimRight(os.Getenv("UPDATER_URL"), "/"),
 		UpdaterSecret: os.Getenv("UPDATER_SECRET"),
 		ReleasesAPI:   os.Getenv("KRONDNS_RELEASES_API"),
+		BackupDir:     os.Getenv("KRONDNS_BACKUP_DIR"),
 	}
 	if c.UpdaterURL != "" {
 		if u, err := url.Parse(c.UpdaterURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

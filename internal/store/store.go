@@ -51,7 +51,41 @@ func dsn(path string) string {
 	return "file://" + p + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 }
 
+// OpenReadOnly opens an existing SQLite file for reading only, without migrating it.
+// Used to inspect a backup before it is trusted.
+func OpenReadOnly(path string) (*sql.DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	p := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23", " ", "%20").Replace(filepath.ToSlash(abs))
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	db, err := sql.Open("sqlite", "file://"+p+"?mode=ro")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
 func (s *Store) Close() error { return s.DB.Close() }
+
+// Migrate applies any migrations the database is missing. Open already does this; a
+// restore from an older backup calls it again to bring the restored data up to date.
+func (s *Store) Migrate() error { return s.migrate() }
+
+// MigrationVersions lists every migration this build knows, in order.
+func MigrationVersions() []string {
+	entries, _ := migrations.ReadDir("migrations")
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, strings.TrimSuffix(e.Name(), ".sql"))
+	}
+	sort.Strings(out)
+	return out
+}
 
 func (s *Store) migrate() error {
 	if _, err := s.DB.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (

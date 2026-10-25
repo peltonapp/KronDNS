@@ -9,14 +9,15 @@
 
 	let { open, release, current, onclose }: { open: boolean; release: { tag: string; version: string }; current: string; onclose: () => void } = $props();
 
-	type Step = 'download' | 'restart' | 'wait';
+	type Step = 'backup' | 'download' | 'restart' | 'wait';
 	type Status = 'pending' | 'active' | 'done' | 'failed';
 	let phase = $state<'confirm' | 'running' | 'failed' | 'finished'>('confirm');
-	let steps = $state<Record<Step, Status>>({ download: 'pending', restart: 'pending', wait: 'pending' });
+	let steps = $state<Record<Step, Status>>({ backup: 'pending', download: 'pending', restart: 'pending', wait: 'pending' });
 	let percent = $state(0);
 	let error = $state('');
 
 	const LABELS: { id: Step; label: string; hint: string }[] = [
+		{ id: 'backup', label: 'Back up your data', hint: 'A restore point, in case the new version misbehaves.' },
 		{ id: 'download', label: 'Download the new version', hint: 'Pulling the image from the registry.' },
 		{ id: 'restart', label: 'Restart KronDNS', hint: 'The page is unavailable for a moment.' },
 		{ id: 'wait', label: 'Wait for the new version', hint: 'Checking that it came back up.' }
@@ -32,7 +33,7 @@
 	});
 	function reset() {
 		phase = 'confirm';
-		steps = { download: 'pending', restart: 'pending', wait: 'pending' };
+		steps = { backup: 'pending', download: 'pending', restart: 'pending', wait: 'pending' };
 		percent = 0;
 		error = '';
 	}
@@ -45,7 +46,7 @@
 
 	async function start() {
 		phase = 'running';
-		steps.download = 'active';
+		steps.backup = 'active';
 		let resp: Response;
 		try {
 			resp = await fetch('/api/update/apply', {
@@ -80,7 +81,13 @@
 					} catch {
 						continue;
 					}
-					if (ev.stage === 'pull') percent = Math.max(percent, ev.percent ?? 0);
+					if (ev.stage === 'backup') steps.backup = 'active';
+					else if (ev.stage === 'backup-done') steps.backup = 'done';
+					else if (ev.stage === 'pull') {
+						steps.backup = 'done';
+						steps.download = 'active';
+						percent = Math.max(percent, ev.percent ?? 0);
+					}
 					else if (ev.stage === 'recreate') {
 						percent = 100;
 						steps.download = 'done';
@@ -94,7 +101,7 @@
 			// The connection is cut when this very container is replaced. That is expected
 			// once the restart began; the polling below finds out whether it worked.
 		}
-		if (steps.download === 'active') return fail('The updater stopped before the download finished.');
+		if (steps.download !== 'done' && steps.restart === 'pending') return fail('The updater stopped before the download finished.');
 		steps.restart = 'done';
 		steps.wait = 'active';
 		void finished;

@@ -4,7 +4,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 )
@@ -14,7 +16,10 @@ const version byte = 1
 // Box encrypts small secrets (provider credentials, SMTP password) with AES-256-GCM.
 // Random 96-bit nonces are safe here: the number of stored secrets is far below
 // the ~2^32 messages per key where collision risk starts to matter.
-type Box struct{ aead cipher.AEAD }
+type Box struct {
+	aead cipher.AEAD
+	fp   string
+}
 
 // NewBox takes the base64 master key (32 bytes once decoded).
 func NewBox(b64Key string) (*Box, error) {
@@ -33,7 +38,8 @@ func NewBox(b64Key string) (*Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Box{aead: g}, nil
+	sum := sha256.Sum256(append([]byte("krondns-key-check\x00"), key...))
+	return &Box{aead: g, fp: hex.EncodeToString(sum[:8])}, nil
 }
 
 // Seal returns version || nonce || ciphertext. aad binds the ciphertext to its
@@ -54,3 +60,8 @@ func (b *Box) Open(blob []byte, aad string) ([]byte, error) {
 	}
 	return b.aead.Open(nil, blob[1:1+n], blob[1+n:], []byte(aad))
 }
+
+// Fingerprint identifies the master key without revealing it (a truncated hash under a
+// fixed label). Backups carry it so a restore can tell whether the stored credentials
+// will still decrypt.
+func (b *Box) Fingerprint() string { return b.fp }

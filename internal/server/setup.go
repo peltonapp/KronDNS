@@ -45,6 +45,7 @@ type setupRequest struct {
 	SMTP         *smtpSettings `json:"smtp"`
 	IPSources    *ipSources    `json:"ipSources"`
 	UpdateCheck  bool          `json:"updateCheck"`
+	Backups      bool          `json:"backups"`
 }
 
 func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +167,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		"instance":   map[string]string{"name": req.InstanceName, "publicUrl": req.PublicURL},
 		"ip_sources": req.IPSources,
 		"updates":    map[string]bool{"check": req.UpdateCheck},
+		"backups":    backupSettings{Enabled: req.Backups, Keep: DefaultBackupKeep},
 	}
 	if m := req.SMTP; m != nil {
 		sealed := ""

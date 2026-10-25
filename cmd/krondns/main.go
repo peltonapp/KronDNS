@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/backup"
 	"github.com/TRC-Loop/krondns/internal/config"
 	"github.com/TRC-Loop/krondns/internal/engine"
 	"github.com/TRC-Loop/krondns/internal/provider"
@@ -102,12 +103,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	backupDir := cfg.BackupDir
+	if backupDir == "" {
+		backupDir = backup.DefaultDir(cfg.DBPath)
+	}
+	backups, err := backup.New(st, backupDir, version, box.Fingerprint())
+	if err != nil {
+		return err
+	}
 	checker := updates.New(cfg.ReleasesAPI, version)
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(spa, server.Deps{
 			DB: st.DB, Q: st.Q, Box: box, Gate: gate, Engine: eng, Version: version,
-			Updates: checker, Updater: server.UpdaterConfig{URL: cfg.UpdaterURL, Secret: cfg.UpdaterSecret},
+			Backups: backups, Updates: checker, Updater: server.UpdaterConfig{URL: cfg.UpdaterURL, Secret: cfg.UpdaterSecret},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -116,6 +125,7 @@ func run() error {
 	defer stop()
 	go eng.Run(ctx)
 	go scheduler.RunDetect(ctx, st.Q, eng, cfg.DetectInterval)
+	go backups.RunDaily(ctx, server.BackupSchedule(st.Q))
 	if !vers.IsDev(version) {
 		// A development build has nothing to update to, so it never asks.
 		go checker.Run(ctx, server.AutoUpdateCheck(st.Q), time.Minute, 24*time.Hour)

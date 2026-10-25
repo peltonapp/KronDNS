@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/backup"
 	"github.com/TRC-Loop/krondns/internal/engine"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/store"
@@ -199,8 +201,9 @@ func TestApplyWithoutUpdaterAndWithBrokenUpdater(t *testing.T) {
 	// An updater URL that nobody listens on is a clear 502, not a hang.
 	e2 := newUpdEnv(t, "1.0.0", "v1.1.0", true, "", func(d *Deps) { d.Updater.URL = "http://127.0.0.1:1" })
 	do(t, e2.h, "POST", "/api/update/check", nil, e2.admin)
-	if rec := do(t, e2.h, "POST", "/api/update/apply", map[string]string{"tag": "v1.1.0"}, e2.admin); rec.Code != 502 {
-		t.Errorf("unreachable updater = %d", rec.Code)
+	rec = do(t, e2.h, "POST", "/api/update/apply", map[string]string{"tag": "v1.1.0"}, e2.admin)
+	if !strings.Contains(rec.Body.String(), `"stage":"error"`) || !strings.Contains(rec.Body.String(), "could not be reached") {
+		t.Errorf("unreachable updater = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -226,5 +229,41 @@ func TestThemeIsPerUserAndValidated(t *testing.T) {
 	}
 	if rec := do(t, h, "PUT", "/api/profile/theme", map[string]string{"theme": "light"}); rec.Code != 401 {
 		t.Errorf("anonymous = %d", rec.Code)
+	}
+}
+
+func TestApplyBacksUpFirst(t *testing.T) {
+	stream := `{"stage":"pull","percent":100}` + "\n" + `{"stage":"done"}` + "\n"
+	var mgr *backup.Manager
+	e := newUpdEnv(t, "1.0.0", "v1.1.0", true, stream, func(d *Deps) {
+		m, err := backup.New(&store.Store{DB: d.DB, Q: d.Q}, filepath.Join(t.TempDir(), "b"), "1.0.0", d.Box.Fingerprint())
+		if err != nil {
+			t.Fatal(err)
+		}
+		mgr, d.Backups = m, m
+	})
+	do(t, e.h, "POST", "/api/update/check", nil, e.admin)
+	rec := do(t, e.h, "POST", "/api/update/apply", map[string]string{"tag": "v1.1.0"}, e.admin)
+	want := `{"message":"","stage":"backup"}` + "\n" + `{"message":"","stage":"backup-done"}` + "\n" + stream
+	if rec.Code != 200 || rec.Body.String() != want {
+		t.Fatalf("apply = %d %q", rec.Code, rec.Body)
+	}
+	list, _ := mgr.List()
+	if len(list) != 1 || list[0].Kind != backup.KindPreUpdate {
+		t.Errorf("backups after update = %+v", list)
+	}
+
+	// If the backup cannot be made, the update does not start.
+	e2 := newUpdEnv(t, "1.0.0", "v1.1.0", true, stream, func(d *Deps) {
+		dir := filepath.Join(t.TempDir(), "b")
+		m, _ := backup.New(&store.Store{DB: d.DB, Q: d.Q}, dir, "1.0.0", "")
+		os.RemoveAll(dir)
+		os.WriteFile(dir, []byte("a file where the folder should be"), 0o600)
+		d.Backups = m
+	})
+	do(t, e2.h, "POST", "/api/update/check", nil, e2.admin)
+	rec = do(t, e2.h, "POST", "/api/update/apply", map[string]string{"tag": "v1.1.0"}, e2.admin)
+	if !strings.Contains(rec.Body.String(), `"stage":"error"`) || e2.updater.Load() != 0 {
+		t.Errorf("failed backup: updater calls %d, body %s", e2.updater.Load(), rec.Body)
 	}
 }

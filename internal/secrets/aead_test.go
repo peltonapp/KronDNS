@@ -1,8 +1,10 @@
 package secrets
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +37,17 @@ func TestNewBoxRejectsBadKeys(t *testing.T) {
 		if _, err := NewBox(k); err == nil {
 			t.Errorf("accepted bad key %q", k)
 		}
+	}
+}
+
+func TestFingerprint(t *testing.T) {
+	a, _ := NewBox(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
+	a2, _ := NewBox(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
+	b, _ := NewBox(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{2}, 32)))
+	if a.Fingerprint() != a2.Fingerprint() || a.Fingerprint() == b.Fingerprint() || len(a.Fingerprint()) != 16 {
+		t.Errorf("fingerprints: %q %q %q", a.Fingerprint(), a2.Fingerprint(), b.Fingerprint())
+	}
+	if strings.Contains(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)), a.Fingerprint()) {
+		t.Error("fingerprint leaks the key")
 	}
 }

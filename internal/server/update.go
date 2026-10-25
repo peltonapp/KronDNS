@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TRC-Loop/krondns/internal/backup"
 	"github.com/TRC-Loop/krondns/internal/store/db"
 	"github.com/TRC-Loop/krondns/internal/updates"
 	"github.com/TRC-Loop/krondns/internal/version"
@@ -127,10 +128,37 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request, u db.
 	}
 	defer s.updateMu.Unlock()
 
+	// From here on the answer is a stream of JSON lines, so problems are reported as
+	// {"stage":"error"} events rather than HTTP statuses.
+	h := w.Header()
+	h.Set("Content-Type", "application/x-ndjson")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no") // reverse proxies must not hold the progress back
+	w.WriteHeader(http.StatusOK)
+	fl, _ := w.(http.Flusher)
+	send := func(stage, msg string) {
+		b, _ := json.Marshal(map[string]string{"stage": stage, "message": msg})
+		w.Write(append(b, '\n'))
+		if fl != nil {
+			fl.Flush()
+		}
+	}
+
+	// A restore point first: if the new version misbehaves, the data from before is here.
+	if s.Backups != nil {
+		send("backup", "")
+		if _, err := s.Backups.Create(r.Context(), backup.KindPreUpdate); err != nil {
+			slog.Error("backup before update failed", "err", err)
+			send("error", "Could not back up the data first, so nothing was changed: "+err.Error())
+			return
+		}
+		send("backup-done", "")
+	}
+
 	body, _ := json.Marshal(map[string]string{"tag": req.Tag})
 	ureq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, s.Updater.URL+"/update", strings.NewReader(string(body)))
 	if err != nil {
-		apiError(w, http.StatusInternalServerError, "could not build the update request")
+		send("error", "Could not build the update request.")
 		return
 	}
 	ureq.Header.Set("Authorization", "Bearer "+s.Updater.Secret)
@@ -139,23 +167,17 @@ func (s *Server) handleUpdateApply(w http.ResponseWriter, r *http.Request, u db.
 	resp, err := s.updaterClient.Do(ureq)
 	if err != nil {
 		slog.Error("updater unreachable", "err", err)
-		apiError(w, http.StatusBadGateway, "the updater service could not be reached")
+		send("error", "The updater service could not be reached.")
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		slog.Error("updater refused", "status", resp.Status, "body", strings.TrimSpace(string(msg)))
-		apiError(w, http.StatusBadGateway, "the updater service refused the update ("+resp.Status+")")
+		send("error", "The updater service refused the update ("+resp.Status+").")
 		return
 	}
 
-	h := w.Header()
-	h.Set("Content-Type", "application/x-ndjson")
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Accel-Buffering", "no") // reverse proxies must not hold the progress back
-	w.WriteHeader(http.StatusOK)
-	fl, _ := w.(http.Flusher)
 	br := bufio.NewReaderSize(resp.Body, 64<<10)
 	for {
 		line, err := br.ReadBytes('\n')

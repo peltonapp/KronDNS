@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/TRC-Loop/krondns/internal/backup"
 	"github.com/TRC-Loop/krondns/internal/engine"
 	"github.com/TRC-Loop/krondns/internal/ipdetect"
 	"github.com/TRC-Loop/krondns/internal/provider"
@@ -33,6 +34,8 @@ type Deps struct {
 	Detect func(ctx context.Context, hosts []db.Host) (ipdetect.Result, error)
 	// Version is the running build, shown in Settings → About.
 	Version string
+	// Backups makes and restores database backups; nil disables the backup API.
+	Backups *backup.Manager
 	// Updates looks up the latest release; defaults to the GitHub API.
 	Updates *updates.Checker
 	// Updater is the sidecar that performs in-app updates; without it Settings only reports them.
@@ -114,6 +117,13 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/update", s.requireAdmin(s.handleUpdateStatus))
 	mux.HandleFunc("POST /api/update/check", s.requireAdmin(s.handleUpdateCheck))
 	mux.HandleFunc("POST /api/update/apply", s.requireAdmin(s.handleUpdateApply))
+	mux.HandleFunc("GET /api/backups", s.requireAdmin(s.handleListBackups))
+	mux.HandleFunc("POST /api/backups", s.requireAdmin(s.handleCreateBackup))
+	mux.HandleFunc("POST /api/backups/upload", s.requireAdmin(s.handleUploadBackup))
+	mux.HandleFunc("GET /api/backups/{name}/download", s.requireAdmin(s.handleDownloadBackup))
+	mux.HandleFunc("DELETE /api/backups/{name}", s.requireAdmin(s.handleDeleteBackup))
+	mux.HandleFunc("POST /api/backups/{name}/restore", s.requireAdmin(s.handleRestoreBackup))
+	mux.HandleFunc("PUT /api/settings/backups", s.requireAdmin(s.handlePutBackupSettings))
 	mux.HandleFunc("PUT /api/settings/updates", s.requireAdmin(s.handlePutUpdateSettings))
 	mux.HandleFunc("POST /api/welcome/seen", s.requireUser(s.handleWelcomeSeen))
 	mux.HandleFunc("GET /api/api-tokens", s.requireUser(s.handleListAPITokens))
