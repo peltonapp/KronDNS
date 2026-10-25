@@ -401,11 +401,13 @@
 		display: grid;
 		overflow: hidden;
 		min-height: 0;
-		/* room for focus rings and the inputs' inner shadow */
-		margin: -4px;
-		padding: 4px;
+		/* room for focus rings: the scroll container (.slide) would otherwise clip them */
+		margin: -8px;
+		padding: 8px;
 	}
 	.slide {
+		margin: -4px;
+		padding: 4px;
 		grid-area: 1 / 1;
 		display: grid;
 		align-content: start;

@@ -210,11 +210,14 @@
 	.tabs {
 		display: flex;
 		gap: 0.25rem;
-		margin: 0 -0.5rem 1.25rem;
+		margin-bottom: 1.25rem;
 		border-bottom: 1px solid var(--border);
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
 	.tabs button {
-		padding: 0.6rem 1rem;
+		flex: none;
+		padding: 0.6rem 0.9rem;
 		border: 0;
 		border-bottom: 3px solid transparent;
 		margin-bottom: -1px;
@@ -222,6 +225,15 @@
 		color: var(--muted);
 		font: 600 0.95rem var(--font-ui);
 		cursor: pointer;
+	}
+	@media (max-width: 400px) {
+		.tabs {
+			gap: 0;
+		}
+		.tabs button {
+			padding: 0.6rem 0.55rem;
+			font-size: 0.88rem;
+		}
 	}
 	.tabs button:hover {
 		color: var(--text);
