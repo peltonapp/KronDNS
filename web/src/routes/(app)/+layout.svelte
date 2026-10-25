@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { api } from '#lib/api';
+	import { applyTheme } from '#lib/theme';
 	import Welcome from '#lib/Welcome.svelte';
 	import Logo from '#lib/Logo.svelte';
 	import Sidebar from '#lib/Sidebar.svelte';
@@ -10,6 +11,11 @@
 	let { data, children } = $props();
 	let open = $state(false);
 	afterNavigate(() => (open = false));
+
+	// The account's theme follows it across devices; this also refreshes this browser's copy.
+	$effect(() => {
+		if (data.user) applyTheme(data.user.theme);
+	});
 
 	// Admins get a dot on Settings when the last update check found a newer release.
 	let updateAvailable = $state(false);

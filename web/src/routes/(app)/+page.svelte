@@ -374,8 +374,8 @@
 		color: var(--primary);
 	}
 	li.done .dot {
-		background: hsl(150 60% 38%);
-		border-color: hsl(150 60% 38%);
+		background: var(--ok-solid);
+		border-color: var(--ok-solid);
 		color: white;
 	}
 	.stxt {

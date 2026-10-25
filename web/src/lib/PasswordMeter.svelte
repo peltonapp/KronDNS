@@ -116,27 +116,16 @@
 		background: none !important;
 	}
 	.crack strong.bad {
-		color: hsl(355 70% 48%);
+		color: var(--bad-text);
 	}
 	.crack strong.warn {
-		color: hsl(35 85% 38%);
+		color: var(--warn-text);
 	}
 	.crack strong.ok {
-		color: hsl(150 60% 32%);
+		color: var(--ok-text);
 	}
 	.crack strong.dim {
 		color: var(--muted);
-	}
-	@media (prefers-color-scheme: dark) {
-		.crack strong.bad {
-			color: hsl(355 80% 70%);
-		}
-		.crack strong.warn {
-			color: hsl(40 90% 62%);
-		}
-		.crack strong.ok {
-			color: hsl(150 55% 62%);
-		}
 	}
 	.crack {
 		margin: 0;

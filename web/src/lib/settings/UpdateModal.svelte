@@ -201,8 +201,8 @@
 		color: white;
 	}
 	.done .mark {
-		background: hsl(150 60% 38%);
-		border-color: hsl(150 60% 38%);
+		background: var(--ok-solid);
+		border-color: var(--ok-solid);
 	}
 	.failed .mark {
 		background: var(--danger);
@@ -255,7 +255,7 @@
 		transition: width 250ms ease;
 	}
 	.done .bar span {
-		background: hsl(150 60% 38%);
+		background: var(--ok-solid);
 	}
 	.failed .bar span {
 		background: var(--danger);

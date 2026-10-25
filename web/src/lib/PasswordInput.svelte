@@ -66,12 +66,7 @@
 		pointer-events: none;
 	}
 	.len.ok {
-		color: hsl(150 60% 32%);
-	}
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .len.ok {
-			color: hsl(150 55% 55%);
-		}
+		color: var(--ok-text);
 	}
 	.eye {
 		position: absolute;

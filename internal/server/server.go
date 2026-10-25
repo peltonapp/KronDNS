@@ -125,6 +125,7 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/sessions/revoke-others", s.requireUser(s.handleRevokeOtherSessions))
 	mux.HandleFunc("POST /api/sessions/revoke-all", s.requireUser(s.handleRevokeAllSessions))
 	mux.HandleFunc("PATCH /api/profile", s.requireUser(s.handleUpdateProfile))
+	mux.HandleFunc("PUT /api/profile/theme", s.requireUser(s.handleSetTheme))
 	mux.HandleFunc("POST /api/profile/password", s.requireUser(s.handleChangePassword))
 	mux.HandleFunc("GET /api/settings/instance", s.requireAdmin(s.handleGetInstance))
 	mux.HandleFunc("PUT /api/settings/instance", s.requireAdmin(s.handlePutInstance))

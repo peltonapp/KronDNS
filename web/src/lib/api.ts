@@ -17,6 +17,7 @@ export interface User {
 	avatarSource: 'initials' | 'gravatar';
 	/** True until the account has seen the welcome animation. */
 	welcome: boolean;
+	theme: 'auto' | 'light' | 'dark';
 }
 
 export async function api<T = unknown>(

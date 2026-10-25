@@ -203,3 +203,28 @@ func TestApplyWithoutUpdaterAndWithBrokenUpdater(t *testing.T) {
 		t.Errorf("unreachable updater = %d", rec.Code)
 	}
 }
+
+func TestThemeIsPerUserAndValidated(t *testing.T) {
+	h, gate := newTestServer(t)
+	sess := setupAdmin(t, h, gate)
+	var me userJSON
+	json.Unmarshal(do(t, h, "GET", "/api/auth/me", nil, sess).Body.Bytes(), &me)
+	if me.Theme != "auto" {
+		t.Fatalf("default theme = %q, want auto", me.Theme)
+	}
+	for _, bad := range []string{"", "default", "DARK", "blue", "dark; drop"} {
+		if rec := do(t, h, "PUT", "/api/profile/theme", map[string]string{"theme": bad}, sess); rec.Code != 422 {
+			t.Errorf("theme %q = %d, want 422", bad, rec.Code)
+		}
+	}
+	if rec := do(t, h, "PUT", "/api/profile/theme", map[string]string{"theme": "dark"}, sess); rec.Code != 200 {
+		t.Fatalf("set dark = %d %s", rec.Code, rec.Body)
+	}
+	json.Unmarshal(do(t, h, "GET", "/api/auth/me", nil, sess).Body.Bytes(), &me)
+	if me.Theme != "dark" {
+		t.Errorf("theme after save = %q", me.Theme)
+	}
+	if rec := do(t, h, "PUT", "/api/profile/theme", map[string]string{"theme": "light"}); rec.Code != 401 {
+		t.Errorf("anonymous = %d", rec.Code)
+	}
+}

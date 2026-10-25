@@ -59,6 +59,25 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, u d
 	writeJSON(w, http.StatusOK, toUserJSON(updated))
 }
 
+func (s *Server) handleSetTheme(w http.ResponseWriter, r *http.Request, u db.User) {
+	var req struct {
+		Theme string `json:"theme"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Theme != "auto" && req.Theme != "light" && req.Theme != "dark" {
+		fieldError(w, "theme", "choose auto, light or dark")
+		return
+	}
+	if err := s.Q.SetUserTheme(r.Context(), db.SetUserThemeParams{Theme: req.Theme, ID: u.ID}); err != nil {
+		apiError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	u.Theme = req.Theme
+	writeJSON(w, http.StatusOK, toUserJSON(u))
+}
+
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, u db.User) {
 	var req struct {
 		Current string `json:"current"`

@@ -151,4 +151,5 @@ type User struct {
 	AvatarSource string
 	CreatedAt    string
 	WelcomedAt   sql.NullString
+	Theme        string
 }

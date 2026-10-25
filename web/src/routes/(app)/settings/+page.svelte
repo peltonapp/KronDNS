@@ -13,6 +13,7 @@
 	import GravatarPreview from '#lib/GravatarPreview.svelte';
 	import Modal from '#lib/Modal.svelte';
 	import PasswordMeter from '#lib/PasswordMeter.svelte';
+	import ThemePicker from '#lib/ThemePicker.svelte';
 	import Toggle from '#lib/Toggle.svelte';
 	import { fade } from 'svelte/transition';
 	import '#lib/settings.css';
@@ -64,6 +65,7 @@
 	let displayName = $state('');
 	let email = $state('');
 	let gravatar = $state(false);
+	let theme = $state<'auto' | 'light' | 'dark'>('auto');
 	let profileMsg = $state('');
 	let profileErr = $state<{ field?: string; msg: string } | null>(null);
 
@@ -71,6 +73,7 @@
 		displayName = user.displayName;
 		email = user.email ?? '';
 		gravatar = user.avatarSource === 'gravatar';
+		theme = user.theme;
 	});
 
 	async function saveProfile(e: Event) {
@@ -214,6 +217,15 @@
 {#key tab}
 	<div class="panel" role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}" in:fade={{ duration: dur }}>
 		{#if tab === 'profile'}
+			<section>
+				<div class="about">
+					<h2>Appearance</h2>
+					<p>Auto follows the light or dark setting of your device. Saved to your account, so it follows you to other browsers.</p>
+				</div>
+				<div class="controls">
+					<ThemePicker bind:value={theme} />
+				</div>
+			</section>
 			<form onsubmit={saveProfile}>
 				<section>
 					<div class="about">

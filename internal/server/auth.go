@@ -29,10 +29,12 @@ type userJSON struct {
 	AvatarSource string `json:"avatarSource"`
 	// Welcome is true until the account has seen the welcome animation once.
 	Welcome bool `json:"welcome"`
+	// Theme is auto (follow the device), light or dark.
+	Theme string `json:"theme"`
 }
 
 func toUserJSON(u db.User) userJSON {
-	return userJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.AvatarSource, !u.WelcomedAt.Valid}
+	return userJSON{u.ID, u.Username, u.DisplayName, u.Email.String, u.Role, u.AvatarSource, !u.WelcomedAt.Valid, u.Theme}
 }
 
 // dummyHash makes unknown-user logins cost as much as known-user ones.

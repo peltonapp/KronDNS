@@ -78,12 +78,12 @@
 		outline-offset: 1px;
 	}
 	.icon.ok {
-		color: hsl(150 60% 32%);
-		background: hsl(150 50% 50% / 0.16);
+		color: var(--ok-text);
+		background: var(--ok-bg);
 	}
 	.icon.fail {
 		color: var(--danger);
-		background: hsl(355 80% 55% / 0.14);
+		background: var(--bad-bg);
 	}
 	.icon :global(svg) {
 		animation: pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1);

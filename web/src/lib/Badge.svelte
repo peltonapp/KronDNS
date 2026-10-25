@@ -17,35 +17,18 @@
 		border: 1px solid var(--border);
 	}
 	.ok {
-		background: hsl(150 55% 88%);
-		color: hsl(150 60% 22%);
-		border-color: hsl(150 40% 70%);
+		background: var(--ok-bg);
+		color: var(--ok-fg);
+		border-color: var(--ok-bd);
 	}
 	.warn {
-		background: hsl(40 90% 86%);
-		color: hsl(35 80% 25%);
-		border-color: hsl(40 60% 68%);
+		background: var(--warn-bg);
+		color: var(--warn-fg);
+		border-color: var(--warn-bd);
 	}
 	.bad {
-		background: hsl(355 80% 90%);
-		color: hsl(355 65% 30%);
-		border-color: hsl(355 55% 72%);
-	}
-	@media (prefers-color-scheme: dark) {
-		.ok {
-			background: hsl(150 35% 16%);
-			color: hsl(150 50% 75%);
-			border-color: hsl(150 30% 28%);
-		}
-		.warn {
-			background: hsl(40 40% 16%);
-			color: hsl(40 70% 72%);
-			border-color: hsl(40 35% 28%);
-		}
-		.bad {
-			background: hsl(355 40% 17%);
-			color: hsl(355 70% 78%);
-			border-color: hsl(355 35% 30%);
-		}
+		background: var(--bad-bg);
+		color: var(--bad-fg);
+		border-color: var(--bad-bd);
 	}
 </style>

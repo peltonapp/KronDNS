@@ -97,7 +97,7 @@ func (q *Queries) DeleteSessionByPublicID(ctx context.Context, arg DeleteSession
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.username, u.email, u.display_name, u.password_hash, u.role, u.avatar_source, u.created_at, u.welcomed_at FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.username, u.email, u.display_name, u.password_hash, u.role, u.avatar_source, u.created_at, u.welcomed_at, u.theme FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.id_hash = ? AND s.expires_at > ?
 `
 
@@ -119,6 +119,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, arg GetSessionUserParams) 
 		&i.AvatarSource,
 		&i.CreatedAt,
 		&i.WelcomedAt,
+		&i.Theme,
 	)
 	return i, err
 }
