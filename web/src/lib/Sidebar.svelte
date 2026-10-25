@@ -7,16 +7,19 @@
 	import IconSettings from '@tabler/icons-svelte/icons/settings';
 	import IconWorld from '@tabler/icons-svelte/icons/world';
 	import IconPlug from '@tabler/icons-svelte/icons/plug-connected';
+	import IconUsers from '@tabler/icons-svelte/icons/users';
 	import IconLogout from '@tabler/icons-svelte/icons/logout';
 
 	let { user, onNavigate }: { user: User; onNavigate?: () => void } = $props();
 
-	const items = [
+	const all = [
 		{ href: '/', label: 'Dashboard', icon: IconDashboard },
 		{ href: '/hosts', label: 'Hosts', icon: IconWorld },
 		{ href: '/providers', label: 'Providers', icon: IconPlug },
+		{ href: '/users', label: 'Users', icon: IconUsers, admin: true },
 		{ href: '/settings', label: 'Settings', icon: IconSettings }
 	];
+	const items = $derived(all.filter((i) => !i.admin || user.role === 'admin'));
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 
 	async function logout() {

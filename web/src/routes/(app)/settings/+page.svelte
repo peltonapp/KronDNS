@@ -162,6 +162,38 @@
 		});
 	});
 
+	// --- IP detection sources (admin) ------------------------------------
+	let https = $state('');
+	let stun = $state('');
+	let defaults = $state<{ stun: string[]; https: string[] }>({ stun: [], https: [] });
+	let ipMsg = $state('');
+	let ipErr = $state('');
+	const lines = (v: string) => v.split('\n').map((l) => l.trim()).filter(Boolean);
+
+	$effect(() => {
+		if (user.role !== 'admin' || tab !== 'instance') return;
+		api<{ stun: string[]; https: string[]; defaults: { stun: string[]; https: string[] } }>('/api/settings/ip-sources').then((r) => {
+			https = r.https.join('\n');
+			stun = r.stun.join('\n');
+			defaults = r.defaults;
+		});
+	});
+
+	async function saveIpSources(e: Event) {
+		e.preventDefault();
+		ipMsg = ipErr = '';
+		try {
+			await api('/api/settings/ip-sources', { method: 'PUT', body: { https: lines(https), stun: lines(stun) } });
+			ipMsg = 'Saved. Used from the next detection cycle.';
+		} catch (x) {
+			ipErr = x instanceof ApiError ? x.message : 'Could not reach the server';
+		}
+	}
+	function resetIpSources() {
+		https = defaults.https.join('\n');
+		stun = defaults.stun.join('\n');
+	}
+
 	async function saveInstance(e: Event) {
 		e.preventDefault();
 		instMsg = '';
@@ -298,6 +330,42 @@
 					{#if instMsg}<span class="ok" role="status">{instMsg}</span>{/if}
 				</div>
 			</form>
+
+			<form onsubmit={saveIpSources}>
+				<section>
+					<div class="about">
+						<h2>IP detection</h2>
+						<p>
+							Only used by hosts set to <em>auto-detect</em>. KronDNS finds this server's public address by asking
+							several independent sources, and trusts an address only when <strong>at least two agree</strong>, so one
+							broken or dishonest service cannot change your DNS.
+						</p>
+						<p>
+							<strong>HTTPS echo endpoints</strong> are web services that reply with the IP address they see you
+							connecting from. They learn only this server's public IP.
+						</p>
+						<p>
+							<strong>STUN</strong> is a small UDP protocol, originally built for video calls, where a public server
+							tells you the address your traffic comes from. It is fast, needs no HTTP, and gives a second kind of
+							opinion. It needs outbound UDP, so leave it empty if your network blocks that.
+						</p>
+						<p>You can run your own echo endpoint to avoid third parties entirely.</p>
+					</div>
+					<div class="controls">
+						<Field label="HTTPS echo endpoints" hint="One https:// URL per line. At least one." error={ipErr}>
+							<textarea class="input" rows="5" bind:value={https} spellcheck="false"></textarea>
+						</Field>
+						<Field label="STUN servers" hint="host:port, one per line. Optional.">
+							<textarea class="input" rows="4" bind:value={stun} spellcheck="false"></textarea>
+						</Field>
+						<div class="row">
+							<Button type="submit">Save sources</Button>
+							<Button type="button" variant="secondary" onclick={resetIpSources}>Reset to defaults</Button>
+							{#if ipMsg}<span class="ok" role="status">{ipMsg}</span>{/if}
+						</div>
+					</div>
+				</section>
+			</form>
 		{/if}
 	</div>
 {/key}
@@ -367,6 +435,9 @@
 	.about h2 {
 		margin: 0 0 0.35rem;
 		font-size: 1.05rem;
+	}
+	.about p + p {
+		margin-top: 0.7rem;
 	}
 	.about p {
 		margin: 0;

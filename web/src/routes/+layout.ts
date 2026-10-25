@@ -14,7 +14,8 @@ export async function load({ url, fetch }) {
 
 	const res = await fetch('/api/auth/me');
 	const user: User | null = res.ok ? await res.json() : null;
-	if (!user && url.pathname !== '/login') redirect(307, '/login');
-	if (user && url.pathname === '/login') redirect(307, '/');
+	const isInvite = url.pathname.startsWith('/invite/');
+	if (!user && url.pathname !== '/login' && !isInvite) redirect(307, '/login');
+	if (user && (url.pathname === '/login' || isInvite)) redirect(307, '/');
 	return { user, needsSetup: false, defaults: null };
 }

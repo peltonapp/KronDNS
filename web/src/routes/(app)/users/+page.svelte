@@ -1,0 +1,326 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { api, ApiError } from '$lib/api';
+	import { confirmDialog } from '$lib/dialog.svelte';
+	import { cleanUsername } from '$lib/format';
+	import Badge from '$lib/Badge.svelte';
+	import Button from '$lib/Button.svelte';
+	import Card from '$lib/Card.svelte';
+	import Field from '$lib/Field.svelte';
+	import Loader from '$lib/Loader.svelte';
+	import Modal from '$lib/Modal.svelte';
+	import Toggle from '$lib/Toggle.svelte';
+	import IconCopy from '@tabler/icons-svelte/icons/copy';
+	import IconTrash from '@tabler/icons-svelte/icons/trash';
+	import IconUserPlus from '@tabler/icons-svelte/icons/user-plus';
+	import IconMail from '@tabler/icons-svelte/icons/mail';
+
+	let { data } = $props();
+	$effect(() => {
+		if (data.user && data.user.role !== 'admin') goto('/');
+	});
+
+	interface U { id: number; username: string; displayName: string; email?: string; role: 'admin' | 'user'; self: boolean }
+	interface Inv { id: number; email?: string; role: string; expiresAt: string }
+
+	let users = $state<U[] | null>(null);
+	let invites = $state<Inv[]>([]);
+	let error = $state('');
+
+	async function load() {
+		try {
+			[users, invites] = await Promise.all([api<U[]>('/api/users'), api<Inv[]>('/api/invites')]);
+			error = '';
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : 'Could not load users';
+		}
+	}
+	$effect(() => {
+		load();
+	});
+
+	// --- create user ------------------------------------------------------
+	let createOpen = $state(false);
+	let nu = $state({ username: '', displayName: '', email: '', password: '', role: 'user' });
+	let nuErr = $state<{ field?: string; msg: string } | null>(null);
+
+	function openCreate() {
+		nu = { username: '', displayName: '', email: '', password: '', role: 'user' };
+		nuErr = null;
+		createOpen = true;
+	}
+	async function createUser(e: Event) {
+		e.preventDefault();
+		nuErr = null;
+		try {
+			await api('/api/users', { body: nu });
+			createOpen = false;
+			await load();
+		} catch (x) {
+			nuErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
+		}
+	}
+
+	// --- invite -----------------------------------------------------------
+	let inviteOpen = $state(false);
+	let inv = $state({ email: '', role: 'user', sendEmail: false });
+	let invErr = $state<{ field?: string; msg: string } | null>(null);
+	let result = $state<{ link: string; emailed: boolean; emailError?: string } | null>(null);
+	let copied = $state(false);
+
+	function openInvite() {
+		inv = { email: '', role: 'user', sendEmail: false };
+		invErr = null;
+		result = null;
+		inviteOpen = true;
+	}
+	async function createInvite(e: Event) {
+		e.preventDefault();
+		invErr = null;
+		try {
+			result = await api('/api/invites', { body: { ...inv, sendEmail: inv.sendEmail && !!inv.email } });
+			await load();
+		} catch (x) {
+			invErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
+		}
+	}
+	async function copyLink() {
+		await navigator.clipboard?.writeText(result!.link);
+		copied = true;
+		setTimeout(() => (copied = false), 1800);
+	}
+	async function revokeInvite(i: Inv) {
+		if (!(await confirmDialog({ title: 'Revoke this invite?', message: 'The link stops working immediately.', confirmLabel: 'Revoke', danger: true }))) return;
+		await api(`/api/invites/${i.id}`, { method: 'DELETE' });
+		await load();
+	}
+
+	// --- manage -----------------------------------------------------------
+	async function setRole(u: U, role: 'admin' | 'user') {
+		try {
+			await api(`/api/users/${u.id}`, { method: 'PATCH', body: { role } });
+			await load();
+		} catch (x) {
+			error = x instanceof ApiError ? x.message : 'Could not change the role';
+		}
+	}
+	async function remove(u: U) {
+		const ok = await confirmDialog({
+			title: `Delete ${u.displayName}?`,
+			message: 'Their account, hosts, records and tokens are removed from KronDNS. DNS records at the provider are not touched.',
+			confirmLabel: 'Delete user', danger: true
+		});
+		if (!ok) return;
+		try {
+			await api(`/api/users/${u.id}`, { method: 'DELETE' });
+			await load();
+		} catch (x) {
+			error = x instanceof ApiError ? x.message : 'Could not delete the user';
+		}
+	}
+	const expires = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+</script>
+
+<div class="top">
+	<h1>Users</h1>
+	<div class="btns">
+		<Button variant="secondary" onclick={openCreate}><IconUserPlus size={18} /> Create user</Button>
+		<Button onclick={openInvite}><IconMail size={18} /> Invite</Button>
+	</div>
+</div>
+<p class="lead">Invite people with a link (copied or emailed), or create accounts yourself. You can always do both.</p>
+
+{#if error}<p class="err" role="alert">{error}</p>{/if}
+
+{#if users === null}
+	<Loader text="Loading…" />
+{:else}
+	<ul class="list">
+		{#each users as u (u.id)}
+			<li>
+				<img src="/api/avatar/{u.id}" alt="" width="40" height="40" />
+				<div class="who">
+					<strong>{u.displayName} {#if u.self}<Badge>you</Badge>{/if}</strong>
+					<small>@{u.username}{u.email ? ` · ${u.email}` : ''}</small>
+				</div>
+				<Badge tone={u.role === 'admin' ? 'warn' : 'neutral'}>{u.role}</Badge>
+				<div class="acts">
+					{#if !u.self}
+						<Button variant="secondary" onclick={() => setRole(u, u.role === 'admin' ? 'user' : 'admin')}>
+							{u.role === 'admin' ? 'Make user' : 'Make admin'}
+						</Button>
+						<button class="icon" aria-label="Delete {u.displayName}" onclick={() => remove(u)}><IconTrash size={20} /></button>
+					{/if}
+				</div>
+			</li>
+		{/each}
+	</ul>
+
+	{#if invites.length}
+		<h2>Pending invites</h2>
+		<ul class="list">
+			{#each invites as i (i.id)}
+				<li>
+					<div class="who">
+						<strong>{i.email || 'Link invite'}</strong>
+						<small>{i.role} · expires {expires(i.expiresAt)}</small>
+					</div>
+					<button class="icon" aria-label="Revoke invite" onclick={() => revokeInvite(i)}><IconTrash size={20} /></button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/if}
+
+<Modal open={createOpen} title="Create user" onclose={() => (createOpen = false)}>
+	<form id="newuser" onsubmit={createUser}>
+		<Field label="Username" hint="a-z, 0-9 and _" error={nuErr?.field === 'username' ? nuErr.msg : ''}>
+			<input class="input mono" value={nu.username} oninput={(e) => { nu.username = cleanUsername(e.currentTarget.value); e.currentTarget.value = nu.username; }} maxlength="32" autocapitalize="none" spellcheck="false" required />
+		</Field>
+		<Field label="Display name (optional)" error={nuErr?.field === 'displayName' ? nuErr.msg : ''}>
+			<input class="input" bind:value={nu.displayName} />
+		</Field>
+		<Field label="Email (optional)" error={nuErr?.field === 'email' ? nuErr.msg : ''}>
+			<input class="input" type="email" bind:value={nu.email} />
+		</Field>
+		<Field label="Password" hint="At least 10 characters. They can change it later." error={nuErr?.field === 'password' ? nuErr.msg : ''}>
+			<input class="input" type="password" bind:value={nu.password} autocomplete="new-password" required />
+		</Field>
+		<Field label="Role">
+			<select class="input" bind:value={nu.role}><option value="user">User</option><option value="admin">Admin</option></select>
+		</Field>
+		{#if nuErr && !nuErr.field}<p class="err" role="alert">{nuErr.msg}</p>{/if}
+	</form>
+	{#snippet footer()}
+		<Button type="button" variant="secondary" onclick={() => (createOpen = false)}>Cancel</Button>
+		<Button type="submit" form="newuser">Create user</Button>
+	{/snippet}
+</Modal>
+
+<Modal open={inviteOpen} title={result ? 'Invite ready' : 'Invite someone'} onclose={() => (inviteOpen = false)}>
+	{#if result}
+		<p class="lead">Share this link. It works once and expires in 7 days. <strong>It is shown only now.</strong></p>
+		<div class="link"><code>{result.link}</code></div>
+		{#if result.emailed}<p class="ok">Email sent to {inv.email}.</p>{/if}
+		{#if result.emailError}<p class="err" role="alert">Email not sent: {result.emailError}</p>{/if}
+	{:else}
+		<form id="invite" onsubmit={createInvite}>
+			<Field label="Email (optional)" hint="Locks the invite to this address, and lets us email it." error={invErr?.field === 'email' ? invErr.msg : ''}>
+				<input class="input" type="email" bind:value={inv.email} />
+			</Field>
+			<Field label="Role">
+				<select class="input" bind:value={inv.role}><option value="user">User</option><option value="admin">Admin</option></select>
+			</Field>
+			<Toggle bind:checked={inv.sendEmail} label="Send by email" description="Needs email set up for this instance." onText="Send" offText="Don't send" disabled={!inv.email} />
+			{#if invErr && !invErr.field}<p class="err" role="alert">{invErr.msg}</p>{/if}
+		</form>
+	{/if}
+	{#snippet footer()}
+		{#if result}
+			<Button variant="secondary" onclick={copyLink}><IconCopy size={18} /> {copied ? 'Copied' : 'Copy link'}</Button>
+			<Button onclick={() => (inviteOpen = false)}>Done</Button>
+		{:else}
+			<Button type="button" variant="secondary" onclick={() => (inviteOpen = false)}>Cancel</Button>
+			<Button type="submit" form="invite">Create invite</Button>
+		{/if}
+	{/snippet}
+</Modal>
+
+<style>
+	.top {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.btns {
+		display: flex;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+	}
+	h1,
+	h2 {
+		margin: 0;
+	}
+	h2 {
+		margin-top: 2rem;
+		font-size: 1.1rem;
+	}
+	.lead {
+		color: var(--muted);
+		margin: 0.5rem 0 1.5rem;
+	}
+	.list {
+		list-style: none;
+		margin: 1rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.list li {
+		display: flex;
+		align-items: center;
+		gap: 0.85rem;
+		padding: 0.75rem 1rem;
+		border: 1px solid var(--border);
+		border-radius: 0.8rem;
+		background: var(--card);
+		flex-wrap: wrap;
+	}
+	img {
+		border-radius: 50%;
+	}
+	.who {
+		display: grid;
+		flex: 1;
+		min-width: 10rem;
+	}
+	.who small {
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	.acts {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.icon {
+		display: grid;
+		place-items: center;
+		padding: 0.45rem;
+		border: 0;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.icon:hover {
+		background: var(--secondary);
+		color: var(--danger);
+	}
+	.link {
+		padding: 0.7rem;
+		border-radius: 0.6rem;
+		background: var(--bg);
+		border: 1px solid var(--border);
+	}
+	.link code {
+		font-family: var(--font-mono);
+		font-size: 0.85rem;
+		overflow-wrap: anywhere;
+	}
+	.err {
+		margin: 0;
+		color: var(--danger);
+		font-weight: 600;
+	}
+	.ok {
+		margin: 0;
+		color: var(--muted);
+		font-weight: 600;
+	}
+	.lead strong {
+		color: var(--text);
+	}
+</style>

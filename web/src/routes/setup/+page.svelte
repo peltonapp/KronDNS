@@ -291,12 +291,12 @@
 									<input class="input" type="email" bind:value={smtp.from} />
 								</Field>
 							{:else if step === 'https'}
-								<p class="lead">Your public IP is accepted when several sources agree. Defaults are fine; add your own to avoid third parties. One URL per line.</p>
+								<p class="lead">An echo endpoint is a web service that replies with the IP address it sees you connecting from. KronDNS asks several and only trusts an address when at least two agree. They learn only this server's public IP. The defaults are fine. One URL per line.</p>
 								<Field label="HTTPS endpoints" error={err('ipSources')}>
 									<textarea class="input" rows="4" bind:value={https}></textarea>
 								</Field>
 							{:else if step === 'stun'}
-								<p class="lead">Optional extra source. Needs outbound UDP. Format host:port, one per line.</p>
+								<p class="lead">STUN is a small UDP protocol, originally for video calls, where a public server tells you the address your traffic comes from. It is a second, independent opinion and needs outbound UDP, so leave it empty if unsure. host:port, one per line.</p>
 								<Field label="STUN servers">
 									<textarea class="input" rows="4" bind:value={stun}></textarea>
 								</Field>
