@@ -15,7 +15,8 @@ import (
 	"time"
 )
 
-const cloudflareBase = "https://api.cloudflare.com/client/v4"
+// CloudflareBase is the API root; override it to go through an API proxy (KRONDNS_CLOUDFLARE_API).
+var CloudflareBase = "https://api.cloudflare.com/client/v4"
 
 func init() {
 	register(Kind{
@@ -30,7 +31,7 @@ func init() {
 		if err := json.Unmarshal(creds, &c); err != nil || strings.TrimSpace(c.APIToken) == "" {
 			return nil, errors.New("cloudflare: apiToken is required")
 		}
-		return &cloudflare{token: strings.TrimSpace(c.APIToken), base: cloudflareBase,
+		return &cloudflare{token: strings.TrimSpace(c.APIToken), base: CloudflareBase,
 			http: &http.Client{Timeout: 15 * time.Second}, zones: map[string]string{}}, nil
 	})
 }

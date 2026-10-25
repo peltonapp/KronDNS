@@ -5,12 +5,16 @@
 	import Logo from '$lib/Logo.svelte';
 	import IconDashboard from '@tabler/icons-svelte/icons/layout-dashboard';
 	import IconSettings from '@tabler/icons-svelte/icons/settings';
+	import IconWorld from '@tabler/icons-svelte/icons/world';
+	import IconPlug from '@tabler/icons-svelte/icons/plug-connected';
 	import IconLogout from '@tabler/icons-svelte/icons/logout';
 
 	let { user, onNavigate }: { user: User; onNavigate?: () => void } = $props();
 
 	const items = [
 		{ href: '/', label: 'Dashboard', icon: IconDashboard },
+		{ href: '/hosts', label: 'Hosts', icon: IconWorld },
+		{ href: '/providers', label: 'Providers', icon: IconPlug },
 		{ href: '/settings', label: 'Settings', icon: IconSettings }
 	];
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));

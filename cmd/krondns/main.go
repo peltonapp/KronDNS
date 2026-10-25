@@ -14,6 +14,7 @@ import (
 	"github.com/TRC-Loop/krondns/internal/auth"
 	"github.com/TRC-Loop/krondns/internal/config"
 	"github.com/TRC-Loop/krondns/internal/engine"
+	"github.com/TRC-Loop/krondns/internal/provider"
 	"github.com/TRC-Loop/krondns/internal/scheduler"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/server"
@@ -55,6 +56,9 @@ func run() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
+	}
+	if v := os.Getenv("KRONDNS_CLOUDFLARE_API"); v != "" {
+		provider.CloudflareBase = strings.TrimRight(v, "/")
 	}
 	box, err := secrets.NewBox(cfg.SecretKey)
 	if err != nil {
