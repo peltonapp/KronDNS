@@ -14,6 +14,7 @@ import (
 	"github.com/TRC-Loop/krondns/internal/auth"
 	"github.com/TRC-Loop/krondns/internal/config"
 	"github.com/TRC-Loop/krondns/internal/engine"
+	"github.com/TRC-Loop/krondns/internal/scheduler"
 	"github.com/TRC-Loop/krondns/internal/secrets"
 	"github.com/TRC-Loop/krondns/internal/server"
 	"github.com/TRC-Loop/krondns/internal/store"
@@ -90,6 +91,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go eng.Run(ctx)
+	go scheduler.RunDetect(ctx, st.Q, eng, cfg.DetectInterval)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
