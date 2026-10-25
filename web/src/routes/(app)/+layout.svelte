@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import { api } from '$lib/api';
+	import Welcome from '$lib/Welcome.svelte';
 	import Logo from '$lib/Logo.svelte';
 	import Sidebar from '$lib/Sidebar.svelte';
 	import IconMenu from '@tabler/icons-svelte/icons/menu-2';
@@ -8,7 +10,19 @@
 	let { data, children } = $props();
 	let open = $state(false);
 	afterNavigate(() => (open = false));
+
+	// The welcome plays once per account: the server remembers that it was seen.
+	let welcomed = $state(false);
+	async function finishWelcome() {
+		welcomed = true;
+		await api('/api/welcome/seen', { method: 'POST' }).catch(() => {});
+		await invalidateAll();
+	}
 </script>
+
+{#if data.user?.welcome && !welcomed}
+	<Welcome title="Welcome to {data.instanceName}" onDone={finishWelcome} />
+{/if}
 
 <div class="shell" class:open>
 	<div class="topbar">

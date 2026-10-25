@@ -8,22 +8,38 @@
 	import Field from '$lib/Field.svelte';
 	import GravatarPreview from '$lib/GravatarPreview.svelte';
 	import Modal from '$lib/Modal.svelte';
+	import PasswordMeter from '$lib/PasswordMeter.svelte';
 	import Toggle from '$lib/Toggle.svelte';
 	import { fade } from 'svelte/transition';
+	import '$lib/settings.css';
+	import AboutTab from '$lib/settings/AboutTab.svelte';
+	import DetectionTab from '$lib/settings/DetectionTab.svelte';
+	import EmailTab from '$lib/settings/EmailTab.svelte';
+	import WebhooksTab from '$lib/settings/WebhooksTab.svelte';
 
 	let { data } = $props();
 	const user = $derived(data.user as User);
 
 	// --- tabs ------------------------------------------------------------
-	type Tab = 'profile' | 'security' | 'instance';
+	type Tab = 'profile' | 'security' | 'instance' | 'detection' | 'email' | 'webhooks' | 'about';
+	const ALL: Tab[] = ['profile', 'security', 'instance', 'detection', 'email', 'webhooks', 'about'];
+	const isAdmin = $derived(user.role === 'admin');
 	const tabs = $derived<{ id: Tab; label: string }[]>([
 		{ id: 'profile', label: 'Profile' },
 		{ id: 'security', label: 'Security' },
-		...(user.role === 'admin' ? [{ id: 'instance' as Tab, label: 'Instance' }] : [])
+		...(isAdmin
+			? [
+					{ id: 'instance' as Tab, label: 'Instance' },
+					{ id: 'detection' as Tab, label: 'IP detection' },
+					{ id: 'email' as Tab, label: 'Email' }
+				]
+			: []),
+		{ id: 'webhooks', label: 'Webhooks' },
+		{ id: 'about', label: 'About' }
 	]);
 	const fromHash = () => {
 		const h = (typeof location === 'undefined' ? '' : location.hash.slice(1)) as Tab;
-		return ['profile', 'security', 'instance'].includes(h) ? h : 'profile';
+		return ALL.includes(h) ? h : 'profile';
 	};
 	let tab = $state<Tab>(fromHash());
 	function select(t: Tab) {
@@ -162,38 +178,6 @@
 		});
 	});
 
-	// --- IP detection sources (admin) ------------------------------------
-	let https = $state('');
-	let stun = $state('');
-	let defaults = $state<{ stun: string[]; https: string[] }>({ stun: [], https: [] });
-	let ipMsg = $state('');
-	let ipErr = $state('');
-	const lines = (v: string) => v.split('\n').map((l) => l.trim()).filter(Boolean);
-
-	$effect(() => {
-		if (user.role !== 'admin' || tab !== 'instance') return;
-		api<{ stun: string[]; https: string[]; defaults: { stun: string[]; https: string[] } }>('/api/settings/ip-sources').then((r) => {
-			https = r.https.join('\n');
-			stun = r.stun.join('\n');
-			defaults = r.defaults;
-		});
-	});
-
-	async function saveIpSources(e: Event) {
-		e.preventDefault();
-		ipMsg = ipErr = '';
-		try {
-			await api('/api/settings/ip-sources', { method: 'PUT', body: { https: lines(https), stun: lines(stun) } });
-			ipMsg = 'Saved. Used from the next detection cycle.';
-		} catch (x) {
-			ipErr = x instanceof ApiError ? x.message : 'Could not reach the server';
-		}
-	}
-	function resetIpSources() {
-		https = defaults.https.join('\n');
-		stun = defaults.stun.join('\n');
-	}
-
 	async function saveInstance(e: Event) {
 		e.preventDefault();
 		instMsg = '';
@@ -207,6 +191,7 @@
 	}
 </script>
 
+<div class="set">
 <h1>Settings</h1>
 
 <div class="tabs" role="tablist" aria-label="Settings sections" tabindex="-1" onkeydown={onTabKey}>
@@ -299,7 +284,7 @@
 					</div>
 				</div>
 			</section>
-		{:else if tab === 'instance' && user.role === 'admin'}
+		{:else if tab === 'instance' && isAdmin}
 			<form onsubmit={saveInstance}>
 				<section>
 					<div class="about">
@@ -331,41 +316,14 @@
 				</div>
 			</form>
 
-			<form onsubmit={saveIpSources}>
-				<section>
-					<div class="about">
-						<h2>IP detection</h2>
-						<p>
-							Only used by hosts set to <em>auto-detect</em>. KronDNS finds this server's public address by asking
-							several independent sources, and trusts an address only when <strong>at least two agree</strong>, so one
-							broken or dishonest service cannot change your DNS.
-						</p>
-						<p>
-							<strong>HTTPS echo endpoints</strong> are web services that reply with the IP address they see you
-							connecting from. They learn only this server's public IP.
-						</p>
-						<p>
-							<strong>STUN</strong> is a small UDP protocol, originally built for video calls, where a public server
-							tells you the address your traffic comes from. It is fast, needs no HTTP, and gives a second kind of
-							opinion. It needs outbound UDP, so leave it empty if your network blocks that.
-						</p>
-						<p>You can run your own echo endpoint to avoid third parties entirely.</p>
-					</div>
-					<div class="controls">
-						<Field label="HTTPS echo endpoints" hint="One https:// URL per line. At least one." error={ipErr}>
-							<textarea class="input" rows="5" bind:value={https} spellcheck="false"></textarea>
-						</Field>
-						<Field label="STUN servers" hint="host:port, one per line. Optional.">
-							<textarea class="input" rows="4" bind:value={stun} spellcheck="false"></textarea>
-						</Field>
-						<div class="row">
-							<Button type="submit">Save sources</Button>
-							<Button type="button" variant="secondary" onclick={resetIpSources}>Reset to defaults</Button>
-							{#if ipMsg}<span class="ok" role="status">{ipMsg}</span>{/if}
-						</div>
-					</div>
-				</section>
-			</form>
+		{:else if tab === 'detection' && isAdmin}
+			<DetectionTab />
+		{:else if tab === 'email' && isAdmin}
+			<EmailTab userEmail={user.email ?? ''} />
+		{:else if tab === 'webhooks'}
+			<WebhooksTab />
+		{:else if tab === 'about'}
+			<AboutTab />
 		{/if}
 	</div>
 {/key}
@@ -375,9 +333,10 @@
 		<Field label="Current password" error={pwErr?.field === 'current' ? pwErr.msg : ''}>
 			<input class="input" type="password" bind:value={current} autocomplete="current-password" required />
 		</Field>
-		<Field label="New password" hint="At least 10 characters." error={pwErr?.field === 'new' ? pwErr.msg : ''}>
+		<Field label="New password" error={pwErr?.field === 'new' ? pwErr.msg : ''}>
 			<input class="input" type="password" bind:value={next} autocomplete="new-password" required />
 		</Field>
+		<PasswordMeter password={next} userInputs={[user.username, user.email ?? '', user.displayName]} />
 		<Field label="Confirm new password" error={pwErr?.field === 'confirm' ? pwErr.msg : ''}>
 			<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
 		</Field>
@@ -388,6 +347,7 @@
 		<Button type="submit" form="pwform">Change password</Button>
 	{/snippet}
 </Modal>
+</div>
 
 <style>
 	h1 {
@@ -424,35 +384,6 @@
 		outline-offset: -2px;
 		border-radius: 0.4rem;
 	}
-	/* Sections span the page: description on the left, controls on the right. */
-	section {
-		display: grid;
-		grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
-		gap: 1.5rem 3rem;
-		padding: 1.75rem 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.about h2 {
-		margin: 0 0 0.35rem;
-		font-size: 1.05rem;
-	}
-	.about p + p {
-		margin-top: 0.7rem;
-	}
-	.about p {
-		margin: 0;
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
-	.controls {
-		display: grid;
-		gap: 1rem;
-		max-width: 36rem;
-		align-content: start;
-	}
-	.controls.wide {
-		max-width: 44rem;
-	}
 	.sessions {
 		list-style: none;
 		margin: 0;
@@ -480,28 +411,6 @@
 	@media (max-width: 560px) {
 		.sessions li {
 			flex-wrap: wrap;
-		}
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		padding: 1.5rem 0 0.5rem;
-	}
-	.ok {
-		color: var(--muted);
-		font-weight: 600;
-	}
-	.err {
-		margin: 0;
-		color: var(--danger);
-		font-weight: 600;
-	}
-	@media (max-width: 800px) {
-		section {
-			grid-template-columns: 1fr;
-			gap: 1rem;
-			padding: 1.25rem 0;
 		}
 	}
 	@media (max-width: 400px) {

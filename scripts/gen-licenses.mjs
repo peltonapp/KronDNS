@@ -62,7 +62,7 @@ for (const line of goOut.split('\n').filter(Boolean)) {
 
 // ---- npm packages bundled into the UI (and their runtime dependencies) -------
 const web = path.join(root, 'web');
-const SHIPPED = ['svelte', '@sveltejs/kit', '@tabler/icons-svelte', '@fontsource-variable/plus-jakarta-sans', '@fontsource-variable/jetbrains-mono'];
+const SHIPPED = ['svelte', '@sveltejs/kit', '@tabler/icons-svelte', '@fontsource-variable/plus-jakarta-sans', '@fontsource-variable/jetbrains-mono', '@zxcvbn-ts/core', '@zxcvbn-ts/language-common', '@zxcvbn-ts/language-en'];
 const npmSeen = new Set();
 function findPkg(name, from) {
 	let dir = from;
@@ -94,8 +94,14 @@ for (const n of SHIPPED) walk(n, web);
 packages.sort((a, b) => a.name.localeCompare(b.name));
 const out = {
 	generatedAt: new Date().toISOString(),
-	app: { name: 'KronDNS', url: 'https://krondns.dev', repo: 'https://github.com/TRC-Loop/KronDNS', license: 'AGPL-3.0-or-later' },
+	app: { name: 'KronDNS', url: 'https://krondns.net', repo: 'https://github.com/TRC-Loop/KronDNS', license: 'AGPL-3.0-or-later' },
 	packages,
+	// Code and designs used with permission or from public galleries; their licences are not machine-readable.
+	credits: [
+		{ name: 'Fluid Field background shader', by: 'ThreeUI', url: 'https://threeui.com/fluid-field', note: 'Colours and strength adapted. Licence not verified.' },
+		{ name: 'BlurText effect', by: 'React Bits (BlurText component)', url: 'https://reactbits.dev', note: 'Re-implemented with the Web Animations API. Licence not verified.' },
+		{ name: 'Shader Animation', by: 'Ali Imam (designali-in), via 21st.dev', url: 'https://21st.dev', note: 'Ported to plain WebGL. Licence not verified.' }
+	],
 	texts
 };
 fs.mkdirSync(path.join(web, 'static'), { recursive: true });

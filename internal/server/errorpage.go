@@ -14,6 +14,7 @@ var errorTmpl = template.Must(template.New("error").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Code}} · KronDNS</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 :root{--bg:hsl(220 25% 96%);--card:hsl(220 25% 92%);--sec:hsl(220 22% 88%);--text:hsl(220 30% 8%);--muted:hsl(220 12% 38%);--lip:hsl(220 18% 70%);--p:hsl(220 85% 55%)}
 @media(prefers-color-scheme:dark){:root{--bg:hsl(220 25% 8%);--card:hsl(220 25% 12%);--sec:hsl(220 22% 16%);--text:hsl(220 20% 94%);--muted:hsl(220 12% 70%);--lip:hsl(220 25% 6%)}}

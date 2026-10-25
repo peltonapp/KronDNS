@@ -2,7 +2,7 @@
 	// Shows the Gravatar for an email as it would appear, fetched through our server.
 	let { email, name = '' }: { email: string; name?: string } = $props();
 
-	let status = $state<'loading' | 'ok' | 'missing' | 'error'>('loading');
+	let status = $state<'loading' | 'ok' | 'missing' | 'error' | 'auth'>('loading');
 	let src = $state('');
 
 	$effect(() => {
@@ -17,7 +17,7 @@
 					url = URL.createObjectURL(await r.blob());
 					src = url;
 					status = 'ok';
-				} else status = r.status === 404 ? 'missing' : 'error';
+				} else status = r.status === 404 ? 'missing' : r.status === 401 ? 'auth' : 'error';
 			} catch {
 				if (!ctrl.signal.aborted) status = 'error';
 			}
@@ -42,6 +42,7 @@
 		{#if status === 'loading'}Looking up your Gravatar…
 		{:else if status === 'ok'}This is how your picture will look.
 		{:else if status === 'missing'}No Gravatar found for this email. You'll get a generated avatar.
+		{:else if status === 'auth'}This preview needs an active session. Reload the page and try again.
 		{:else}Could not reach Gravatar. A generated avatar will be used.{/if}
 	</small>
 </div>

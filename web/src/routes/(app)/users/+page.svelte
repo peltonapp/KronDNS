@@ -9,6 +9,9 @@
 	import Field from '$lib/Field.svelte';
 	import Loader from '$lib/Loader.svelte';
 	import Modal from '$lib/Modal.svelte';
+	import Select from '$lib/Select.svelte';
+	import SortSelect from '$lib/SortSelect.svelte';
+	import PasswordMeter from '$lib/PasswordMeter.svelte';
 	import Toggle from '$lib/Toggle.svelte';
 	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
@@ -20,7 +23,7 @@
 		if (data.user && data.user.role !== 'admin') goto('/');
 	});
 
-	interface U { id: number; username: string; displayName: string; email?: string; role: 'admin' | 'user'; self: boolean }
+	interface U { id: number; username: string; displayName: string; email?: string; role: 'admin' | 'user'; self: boolean; createdAt: string }
 	interface Inv { id: number; email?: string; role: string; expiresAt: string }
 
 	let users = $state<U[] | null>(null);
@@ -37,6 +40,26 @@
 	}
 	$effect(() => {
 		load();
+	});
+
+	let sort = $state('');
+	const SORTS = [
+		{ value: 'name', label: 'Name (A–Z)' },
+		{ value: 'name-desc', label: 'Name (Z–A)' },
+		{ value: 'role', label: 'Admins first' },
+		{ value: 'newest', label: 'Newest first' },
+		{ value: 'oldest', label: 'Oldest first' }
+	];
+	const sorted = $derived.by(() => {
+		const list = [...(users ?? [])];
+		const byName = (a: U, b: U) => a.displayName.localeCompare(b.displayName);
+		switch (sort) {
+			case 'name-desc': return list.sort((a, b) => byName(b, a));
+			case 'role': return list.sort((a, b) => (a.role === b.role ? byName(a, b) : a.role === 'admin' ? -1 : 1));
+			case 'newest': return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+			case 'oldest': return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+			default: return list.sort(byName);
+		}
 	});
 
 	// --- create user ------------------------------------------------------
@@ -68,17 +91,21 @@
 	let result = $state<{ link: string; emailed: boolean; emailError?: string } | null>(null);
 	let copied = $state(false);
 
+	let emailReady = $state<boolean | null>(null); // null while we check
+
 	function openInvite() {
 		inv = { email: '', role: 'user', sendEmail: false };
 		invErr = null;
 		result = null;
 		inviteOpen = true;
+		emailReady = null;
+		api<{ configured: boolean }>('/api/settings/email').then((r) => (emailReady = r.configured)).catch(() => (emailReady = false));
 	}
 	async function createInvite(e: Event) {
 		e.preventDefault();
 		invErr = null;
 		try {
-			result = await api('/api/invites', { body: { ...inv, sendEmail: inv.sendEmail && !!inv.email } });
+			result = await api('/api/invites', { body: { ...inv, sendEmail: inv.sendEmail && !!inv.email && emailReady === true } });
 			await load();
 		} catch (x) {
 			invErr = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
@@ -124,6 +151,7 @@
 <div class="top">
 	<h1>Users</h1>
 	<div class="btns">
+		{#if users && users.length > 1}<SortSelect key="users" options={SORTS} bind:value={sort} />{/if}
 		<Button variant="secondary" onclick={openCreate}><IconUserPlus size={18} /> Create user</Button>
 		<Button onclick={openInvite}><IconMail size={18} /> Invite</Button>
 	</div>
@@ -136,7 +164,7 @@
 	<Loader text="Loading…" />
 {:else}
 	<ul class="list">
-		{#each users as u (u.id)}
+		{#each sorted as u (u.id)}
 			<li>
 				<img src="/api/avatar/{u.id}" alt="" width="40" height="40" />
 				<div class="who">
@@ -183,11 +211,12 @@
 		<Field label="Email (optional)" error={nuErr?.field === 'email' ? nuErr.msg : ''}>
 			<input class="input" type="email" bind:value={nu.email} />
 		</Field>
-		<Field label="Password" hint="At least 10 characters. They can change it later." error={nuErr?.field === 'password' ? nuErr.msg : ''}>
+		<Field label="Password" hint="They can change it later." error={nuErr?.field === 'password' ? nuErr.msg : ''}>
 			<input class="input" type="password" bind:value={nu.password} autocomplete="new-password" required />
 		</Field>
+		<PasswordMeter password={nu.password} userInputs={[nu.username, nu.email, nu.displayName]} />
 		<Field label="Role">
-			<select class="input" bind:value={nu.role}><option value="user">User</option><option value="admin">Admin</option></select>
+			<Select bind:value={nu.role} label="Role" options={[{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }]} />
 		</Field>
 		{#if nuErr && !nuErr.field}<p class="err" role="alert">{nuErr.msg}</p>{/if}
 	</form>
@@ -209,9 +238,17 @@
 				<input class="input" type="email" bind:value={inv.email} />
 			</Field>
 			<Field label="Role">
-				<select class="input" bind:value={inv.role}><option value="user">User</option><option value="admin">Admin</option></select>
+				<Select bind:value={inv.role} label="Role" options={[{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }]} />
 			</Field>
-			<Toggle bind:checked={inv.sendEmail} label="Send by email" description="Needs email set up for this instance." onText="Send" offText="Don't send" disabled={!inv.email} />
+			<Toggle
+				bind:checked={inv.sendEmail}
+				label="Send by email"
+				description={emailReady === false ? "Email isn't set up on this instance yet." : !inv.email ? 'Enter an email address above to send the invite there.' : 'We email the link to the address above.'}
+				onText="Send"
+				offText="Don't send"
+				disabled={!inv.email || emailReady !== true}
+			/>
+			{#if emailReady === false}<p class="hint">Set it up under <a href="/settings#email" onclick={() => (inviteOpen = false)}>Settings → Email</a>, or just copy the link after creating the invite.</p>{/if}
 			{#if invErr && !invErr.field}<p class="err" role="alert">{invErr.msg}</p>{/if}
 		</form>
 	{/if}
@@ -309,6 +346,15 @@
 		font-family: var(--font-mono);
 		font-size: 0.85rem;
 		overflow-wrap: anywhere;
+	}
+	.hint {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.88rem;
+	}
+	.hint a {
+		color: var(--primary);
+		font-weight: 600;
 	}
 	.err {
 		margin: 0;

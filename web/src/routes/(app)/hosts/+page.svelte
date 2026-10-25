@@ -6,14 +6,18 @@
 	import Card from '$lib/Card.svelte';
 	import CredentialModal, { type Credential, type Kind } from '$lib/CredentialModal.svelte';
 	import Field from '$lib/Field.svelte';
+	import EmptyState from '$lib/EmptyState.svelte';
 	import Loader from '$lib/Loader.svelte';
+	import Select from '$lib/Select.svelte';
+	import SortSelect from '$lib/SortSelect.svelte';
+	import IconWorld from '@tabler/icons-svelte/icons/world';
 	import Modal from '$lib/Modal.svelte';
 	import Toggle from '$lib/Toggle.svelte';
 	import IconCopy from '@tabler/icons-svelte/icons/copy';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 
-	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string }
+	interface Host { id: number; name: string; mode: 'detect' | 'push'; ipv4?: string; ipv6?: string; updatedAt?: string }
 	interface Rec { id: number; hostId: number; providerId: number; type: string; ttl: number; status: string; appliedValue?: string; lastError?: string }
 	interface Token { id: number; prefix: string; label: string; lastUsedAt?: string; revoked: boolean }
 
@@ -22,6 +26,7 @@
 	let creds = $state<Credential[]>([]);
 	let kinds = $state<Kind[]>([]);
 	let loadErr = $state('');
+	let autoOpened = false; // the dashboard checklist links here with ?add
 
 	async function load() {
 		try {
@@ -29,6 +34,11 @@
 				api<Host[]>('/api/hosts'), api<Rec[]>('/api/records'), api<Credential[]>('/api/providers'), api<Kind[]>('/api/providers/kinds')
 			]);
 			loadErr = '';
+			if (!autoOpened && new URLSearchParams(location.search).has('add')) {
+				autoOpened = true;
+				history.replaceState(null, '', location.pathname);
+				openAdd();
+			}
 		} catch (e) {
 			loadErr = e instanceof ApiError ? e.message : 'Could not load hosts';
 		}
@@ -38,6 +48,31 @@
 		load();
 		const t = setInterval(load, 5000);
 		return () => clearInterval(t);
+	});
+
+	// --- sorting ----------------------------------------------------------
+	let sort = $state('');
+	const SORTS = [
+		{ value: 'name', label: 'Name (A–Z)' },
+		{ value: 'name-desc', label: 'Name (Z–A)' },
+		{ value: 'problems', label: 'Problems first' },
+		{ value: 'updated', label: 'Recently updated' },
+		{ value: 'mode', label: 'Auto-detect first' }
+	];
+	const severity = (id: number) => {
+		const st = records.filter((r) => r.hostId === id).map((r) => r.status);
+		return st.includes('error') ? 3 : st.some((x) => x !== 'ok') ? 2 : st.length ? 1 : 0;
+	};
+	const sorted = $derived.by(() => {
+		const list = [...(hosts ?? [])];
+		const byName = (a: Host, b: Host) => a.name.localeCompare(b.name);
+		switch (sort) {
+			case 'name-desc': return list.sort((a, b) => byName(b, a));
+			case 'problems': return list.sort((a, b) => severity(b.id) - severity(a.id) || byName(a, b));
+			case 'updated': return list.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') || byName(a, b));
+			case 'mode': return list.sort((a, b) => (a.mode === b.mode ? byName(a, b) : a.mode === 'detect' ? -1 : 1));
+			default: return list.sort(byName);
+		}
 	});
 
 	const tone = (s: string) => (s === 'ok' ? 'ok' : s === 'error' ? 'bad' : 'warn');
@@ -68,11 +103,8 @@
 	function onKind() {
 		f.cred = credsOfKind[0]?.id ?? '';
 	}
-	function onCred() {
-		if (f.cred === NEW) {
-			f.cred = '';
-			credOpen = true;
-		}
+	function onCred(v: string | number) {
+		if (v === NEW) credOpen = true;
 	}
 	async function credentialCreated(c: Credential) {
 		credOpen = false;
@@ -154,7 +186,10 @@
 
 <div class="top">
 	<h1>Hosts</h1>
-	<Button onclick={openAdd}><IconPlus size={18} /> Add host</Button>
+	<div class="tools">
+		{#if hosts && hosts.length > 1}<SortSelect key="hosts" options={SORTS} bind:value={sort} />{/if}
+		<Button onclick={openAdd}><IconPlus size={18} /> Add host</Button>
+	</div>
 </div>
 <p class="lead">A host is a domain name whose address KronDNS keeps up to date at your DNS provider.</p>
 
@@ -163,11 +198,11 @@
 {#if hosts === null}
 	<Loader text="Loading…" />
 {:else if hosts.length === 0}
-	<Card><p class="empty">No hosts yet. Add your first domain.</p></Card>
+	<EmptyState icon={IconWorld} title="No hosts yet" text="A host is a domain whose address KronDNS keeps up to date at your DNS provider." action="Add your first host" onclick={openAdd} />
 {/if}
 
 <div class="hosts">
-	{#each hosts ?? [] as h (h.id)}
+	{#each sorted as h (h.id)}
 		{@const hrecs = records.filter((r) => r.hostId === h.id)}
 		<Card>
 			<div class="hhead">
@@ -231,18 +266,17 @@
 
 			<div class="two">
 				<Field label="Provider">
-					<select class="input" bind:value={f.kind} onchange={onKind}>
-						{#each kinds as k}<option value={k.id}>{k.label}</option>{/each}
-						<option disabled>Strato (coming soon)</option>
-						<option disabled>Namecheap (coming soon)</option>
-					</select>
+					<Select bind:value={f.kind} label="Provider" onselect={onKind} options={[
+						...kinds.map((k) => ({ value: k.id, label: k.label })),
+						{ value: 'strato', label: 'Strato (coming soon)', disabled: true },
+						{ value: 'namecheap', label: 'Namecheap (coming soon)', disabled: true }
+					]} />
 				</Field>
 				<Field label="Credential" error={err?.field === 'providerId' ? err.msg : ''}>
-					<select class="input" bind:value={f.cred} onchange={onCred}>
-						<option value="" disabled>Choose…</option>
-						{#each credsOfKind as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-						<option value={NEW}>＋ Create credential…</option>
-					</select>
+					<Select bind:value={f.cred} label="Credential" placeholder="Choose…" onselect={onCred} options={[
+						...credsOfKind.map((c) => ({ value: c.id, label: c.name })),
+						{ value: NEW, label: '＋ Create credential…', action: true }
+					]} />
 				</Field>
 			</div>
 
@@ -307,6 +341,12 @@
 </Modal>
 
 <style>
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
 	.top {
 		display: flex;
 		justify-content: space-between;

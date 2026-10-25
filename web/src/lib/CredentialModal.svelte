@@ -3,6 +3,7 @@
 	import Button from '$lib/Button.svelte';
 	import Field from '$lib/Field.svelte';
 	import Modal from '$lib/Modal.svelte';
+	import Select from '$lib/Select.svelte';
 
 	export interface Kind { id: string; label: string; fields: { key: string; label: string; secret: boolean }[] }
 	export interface Credential { id: number; kind: string; name: string }
@@ -51,11 +52,11 @@
 	<p class="lead">A credential lets KronDNS change DNS records in your account. It is checked now and stored encrypted.</p>
 	<form id="credform" onsubmit={submit}>
 		<Field label="Provider">
-			<select class="input" bind:value={kind} onchange={() => (values = {})}>
-				{#each kinds as k}<option value={k.id}>{k.label}</option>{/each}
-				<option disabled>Strato (coming soon)</option>
-				<option disabled>Namecheap (coming soon)</option>
-			</select>
+			<Select bind:value={kind} label="Provider" onselect={() => (values = {})} options={[
+				...kinds.map((k) => ({ value: k.id, label: k.label })),
+				{ value: 'strato', label: 'Strato (coming soon)', disabled: true },
+				{ value: 'namecheap', label: 'Namecheap (coming soon)', disabled: true }
+			]} />
 		</Field>
 		<Field label="Name" hint="A label for you, e.g. “Personal Cloudflare”." error={err?.field === 'name' ? err.msg : ''}>
 			<input class="input" bind:value={name} required />

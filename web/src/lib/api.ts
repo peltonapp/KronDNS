@@ -15,6 +15,8 @@ export interface User {
 	email?: string;
 	role: 'admin' | 'user';
 	avatarSource: 'initials' | 'gravatar';
+	/** True until the account has seen the welcome animation. */
+	welcome: boolean;
 }
 
 export async function api<T = unknown>(

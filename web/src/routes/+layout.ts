@@ -8,7 +8,7 @@ export async function load({ url, fetch }) {
 	const status = await (await fetch('/api/setup/status')).json();
 	if (status.needsSetup) {
 		if (url.pathname !== '/setup') redirect(307, '/setup');
-		return { user: null as User | null, needsSetup: true, defaults: status.defaults };
+		return { user: null as User | null, needsSetup: true, defaults: status.defaults, instanceName: 'KronDNS' };
 	}
 	if (url.pathname === '/setup') redirect(307, '/');
 
@@ -17,5 +17,11 @@ export async function load({ url, fetch }) {
 	const isInvite = url.pathname.startsWith('/invite/');
 	if (!user && url.pathname !== '/login' && !isInvite) redirect(307, '/login');
 	if (user && (url.pathname === '/login' || isInvite)) redirect(307, '/');
-	return { user, needsSetup: false, defaults: null };
+	// The welcome overlay needs the instance name on its very first frame.
+	let instanceName = 'KronDNS';
+	if (user?.welcome) {
+		const about = await fetch('/api/about');
+		if (about.ok) instanceName = (await about.json()).instanceName;
+	}
+	return { user, needsSetup: false, defaults: null, instanceName };
 }

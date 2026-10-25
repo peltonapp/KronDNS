@@ -8,7 +8,8 @@
 	import Field from '$lib/Field.svelte';
 	import Loader from '$lib/Loader.svelte';
 	import Logo from '$lib/Logo.svelte';
-	import Welcome from '$lib/Welcome.svelte';
+	import FluidField from '$lib/FluidField.svelte';
+	import PasswordMeter from '$lib/PasswordMeter.svelte';
 
 	const token = page.params.token;
 
@@ -22,7 +23,6 @@
 	let confirm = $state('');
 	let err = $state<{ field?: string; msg: string } | null>(null);
 	let busy = $state(false);
-	let welcome = $state(false);
 
 	$effect(() => {
 		api<{ email: string; instanceName: string }>(`/api/invites/${token}/check`)
@@ -45,20 +45,17 @@
 		busy = true;
 		try {
 			await api(`/api/invites/${token}/accept`, { body: { username, displayName, email, password } });
-			welcome = true;
+			await invalidateAll();
+			await goto('/');
 		} catch (x) {
 			err = x instanceof ApiError ? { field: x.field, msg: x.message } : { msg: 'Could not reach the server' };
 		} finally {
 			busy = false;
 		}
 	}
-	async function done() {
-		await invalidateAll();
-		await goto('/');
-	}
 </script>
 
-{#if welcome}<Welcome title="Welcome to {instanceName}" onDone={done} />{/if}
+<FluidField level={1} />
 
 <main>
 	<Card>
@@ -80,12 +77,13 @@
 				<Field label="Email (optional)" hint={lockedEmail ? 'Set by your invite.' : ''} error={err?.field === 'email' ? err.msg : ''}>
 					<input class="input" type="email" bind:value={email} readonly={!!lockedEmail} />
 				</Field>
-				<Field label="Password" hint="At least 10 characters." error={err?.field === 'password' ? err.msg : ''}>
+				<Field label="Password" error={err?.field === 'password' ? err.msg : ''}>
 					<input class="input" type="password" bind:value={password} autocomplete="new-password" required />
 				</Field>
 				<Field label="Confirm password" error={err?.field === 'confirm' ? err.msg : ''}>
 					<input class="input" type="password" bind:value={confirm} autocomplete="new-password" required />
 				</Field>
+				<PasswordMeter {password} userInputs={[username, email]} />
 				{#if err && !err.field}<p class="error" role="alert">{err.msg}</p>{/if}
 				<div class="nav"><Button type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</Button></div>
 			</form>
@@ -95,6 +93,8 @@
 
 <style>
 	main {
+		position: relative;
+		z-index: 1;
 		display: grid;
 		place-items: center;
 		min-height: 100vh;

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -45,6 +46,11 @@ type Server struct {
 	triggerRL  *auth.Limiter
 	dc         detectCache
 	avatarHTTP *http.Client
+}
+
+func init() {
+	// Not in every system's MIME table, and browsers ignore a manifest served as text/plain.
+	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
 func New(spa fs.FS, d Deps) http.Handler {

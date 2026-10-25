@@ -22,6 +22,34 @@
 	const items = $derived(all.filter((i) => !i.admin || user.role === 'admin'));
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
 
+	// A raised key slides between the items instead of the highlight jumping.
+	let nav: HTMLElement;
+	let pill = $state({ top: 0, height: 0, show: false, animate: false });
+	let placed = false; // plain variable: reading it must not make the effect depend on `pill`
+	const activeIndex = $derived(items.findIndex((i) => active(i.href)));
+
+	function placePill(animate: boolean) {
+		const el = nav?.querySelectorAll<HTMLElement>('.item')[activeIndex];
+		if (!el) {
+			pill = { top: 0, height: 0, show: false, animate: false };
+			placed = false;
+			return;
+		}
+		pill = { top: el.offsetTop, height: el.offsetHeight, show: true, animate };
+		placed = true;
+	}
+	$effect(() => {
+		void activeIndex;
+		void items.length;
+		// The first placement must not slide in from the top; later ones do.
+		placePill(placed);
+	});
+	$effect(() => {
+		const ro = new ResizeObserver(() => placePill(false));
+		ro.observe(nav);
+		return () => ro.disconnect();
+	});
+
 	async function logout() {
 		await api('/api/auth/logout', { method: 'POST' });
 		await invalidateAll();
@@ -32,7 +60,8 @@
 <aside>
 	<a class="brand" href="/" onclick={onNavigate}><Logo size={34} /><strong>KronDNS</strong></a>
 
-	<nav aria-label="Main">
+	<nav aria-label="Main" bind:this={nav}>
+		<span class="pill" class:animate={pill.animate} style="transform: translateY({pill.top}px); height: {pill.height}px; opacity: {pill.show ? 1 : 0}" aria-hidden="true"></span>
 		{#each items as item}
 			<a class="item" href={item.href} aria-current={active(item.href) ? 'page' : undefined} onclick={onNavigate}>
 				<item.icon size={20} stroke={2} />
@@ -71,12 +100,34 @@
 		font-size: 1.1rem;
 	}
 	nav {
+		position: relative;
 		display: grid;
 		gap: 0.4rem;
 		align-content: start;
 		flex: 1;
 	}
+	/* The raised key behind the active item. */
+	.pill {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		border-radius: 0.7rem;
+		background: var(--primary);
+		box-shadow:
+			inset 0 1px 0 hsl(0 0% 100% / 0.25),
+			0 3px 0 var(--primary-lip);
+		pointer-events: none;
+	}
+	.pill.animate {
+		transition:
+			transform 320ms cubic-bezier(0.34, 1.35, 0.5, 1),
+			height 200ms ease,
+			opacity 150ms ease;
+	}
 	.item {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
@@ -85,19 +136,40 @@
 		color: var(--muted);
 		font-weight: 600;
 		text-decoration: none;
-		transition: background 120ms ease, color 120ms ease;
+		transition: color 160ms ease, background 160ms ease, transform 120ms ease;
 	}
-	.item:hover {
+	.item :global(svg) {
+		flex: none;
+		transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	.item:hover:not([aria-current='page']) {
 		background: var(--secondary);
 		color: var(--text);
+		transform: translateX(2px);
 	}
-	/* Active item is a raised key, like the buttons. */
+	.item:hover :global(svg) {
+		transform: scale(1.15) rotate(-6deg);
+	}
+	.item:active {
+		transform: translateY(1px) scale(0.99);
+	}
 	.item[aria-current='page'] {
-		background: var(--primary);
 		color: white;
-		box-shadow:
-			inset 0 1px 0 hsl(0 0% 100% / 0.25),
-			0 3px 0 var(--primary-lip);
+	}
+	.item[aria-current='page'] :global(svg) {
+		transform: scale(1.08);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pill.animate,
+		.item,
+		.item :global(svg) {
+			transition: none;
+		}
+		.item:hover :global(svg),
+		.item:hover:not([aria-current='page']),
+		.item:active {
+			transform: none;
+		}
 	}
 	.me {
 		display: flex;

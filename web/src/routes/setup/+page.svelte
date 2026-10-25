@@ -10,7 +10,9 @@
 	import GravatarPreview from '$lib/GravatarPreview.svelte';
 	import { cleanUsername, formatSetupCode } from '$lib/format';
 	import Logo from '$lib/Logo.svelte';
-	import Welcome from '$lib/Welcome.svelte';
+	import FluidField from '$lib/FluidField.svelte';
+	import PasswordMeter from '$lib/PasswordMeter.svelte';
+	import Select from '$lib/Select.svelte';
 
 	let { data } = $props();
 
@@ -59,11 +61,12 @@
 
 	let step = $state<StepId>('code');
 	const idx = $derived(steps.indexOf(step));
+	// The background is on for the whole wizard and fades out slowly on the final overview.
+	const fluid = $derived(step === 'review' ? 0 : 1);
 	let dir = $state(1);
 	let error = $state('');
 	let errorField = $state('');
 	let busy = $state(false);
-	let welcome = $state(false);
 
 	let code = $state('');
 	let username = $state('');
@@ -81,7 +84,6 @@
 	const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const dur = reduced ? 0 : 260;
 
-	const strength = $derived(password.length === 0 ? '' : password.length < 10 ? 'Too short' : password.length < 14 ? 'OK' : 'Good');
 	const lines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean);
 
 	function fail(msg: string, field = '') {
@@ -160,7 +162,8 @@
 					ipSources: { stun: lines(stun), https: lines(https) }
 				}
 			});
-			welcome = true;
+			await invalidateAll();
+			await goto('/');
 		} catch (e) {
 			if (e instanceof ApiError) {
 				const target = e.field && fieldStep[e.field];
@@ -174,17 +177,10 @@
 		}
 	}
 
-	async function done() {
-		await invalidateAll();
-		await goto('/');
-	}
-
 	const err = (...fields: string[]) => (fields.includes(errorField) ? error : '');
 </script>
 
-{#if welcome}
-	<Welcome title="Welcome to {instanceName}" onDone={done} />
-{/if}
+<FluidField level={fluid} fadeSeconds={2.6} />
 
 <main>
 	<Card>
@@ -242,12 +238,13 @@
 									<input class="input" type="email" bind:value={email} autocomplete="email" />
 								</Field>
 							{:else if step === 'password'}
-								<Field label="Password" error={err('password')} hint={strength ? `${strength} · at least 10 characters, longer is better` : 'At least 10 characters. A long passphrase works well.'}>
+								<Field label="Password" error={err('password')}>
 									<input class="input" type="password" bind:value={password} autocomplete="new-password" />
 								</Field>
 								<Field label="Confirm password" error={err('confirm')}>
 									<input class="input" type="password" bind:value={confirm} autocomplete="new-password" />
 								</Field>
+								<PasswordMeter {password} userInputs={[username, email]} />
 							{:else if step === 'avatar'}
 								<p class="lead">
 									KronDNS fetches your Gravatar on the server and caches it, so your browser never contacts Gravatar.
@@ -275,11 +272,11 @@
 								<div class="two">
 									<Field label="Port"><input class="input" type="number" bind:value={smtp.port} min="1" max="65535" /></Field>
 									<Field label="Security">
-										<select class="input" bind:value={smtp.security}>
-											<option value="starttls">STARTTLS</option>
-											<option value="tls">TLS</option>
-											<option value="none">None</option>
-										</select>
+										<Select bind:value={smtp.security} label="Security" options={[
+											{ value: 'starttls', label: 'STARTTLS' },
+											{ value: 'tls', label: 'TLS' },
+											{ value: 'none', label: 'None' }
+										]} />
 									</Field>
 								</div>
 							{:else if step === 'smtpAuth'}
@@ -334,6 +331,8 @@
 
 <style>
 	main {
+		position: relative;
+		z-index: 1;
 		display: grid;
 		place-items: center;
 		min-height: 100vh;
@@ -348,7 +347,7 @@
 		display: grid;
 		grid-template-rows: auto auto 1fr;
 		gap: 1rem;
-		height: min(31rem, calc(100vh - 6rem));
+		height: min(35rem, calc(100vh - 6rem));
 		min-height: 26rem;
 	}
 	.head {

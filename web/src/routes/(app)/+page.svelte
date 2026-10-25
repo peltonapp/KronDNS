@@ -11,6 +11,7 @@
 
 	interface Dash {
 		hosts: number;
+		credentials: number;
 		records: { total: number; ok: number; pending: number; error: number; drifted: number };
 		ips: { ipv4?: string; ipv6?: string; ipv4Host?: string; ipv6Host?: string; updatedAt?: string };
 		updates24h: number;
@@ -58,6 +59,28 @@
 		}
 	}
 	const label: Record<string, string> = { 'ip.changed': 'address', 'record.updated': 'updated', 'job.failed': 'failed' };
+	// --- first-steps checklist ---------------------------------------------
+	const steps = $derived([
+		{ done: (d?.credentials ?? 0) > 0, title: 'Create a credential', text: 'Give KronDNS access to your DNS provider. It is checked right away and stored encrypted.', action: 'Create credential', href: '/providers?add=1' },
+		{ done: (d?.hosts ?? 0) > 0, title: 'Add your first host', text: 'Enter the domain and choose where its address comes from.', action: 'Add host', href: '/hosts?add=1' },
+		{ done: (d?.records.ok ?? 0) > 0, title: 'See the first update land', text: 'Once an address is known, KronDNS writes the record. This step completes by itself.', action: '', href: '' }
+	]);
+	const doneCount = $derived(steps.filter((x) => x.done).length);
+	const allDone = $derived(doneCount === steps.length);
+	const firstOpen = $derived(steps.findIndex((x) => !x.done));
+	// If the last step completes while you watch, say so for a moment instead of just vanishing.
+	let sawIncomplete = $state(false);
+	let celebrate = $state(false);
+	$effect(() => {
+		if (!d) return;
+		if (!allDone) sawIncomplete = true;
+		else if (sawIncomplete && !celebrate) {
+			celebrate = true;
+			setTimeout(() => (celebrate = false), 7000);
+			sawIncomplete = false;
+		}
+	});
+
 	const healthy = $derived(d ? d.records.total > 0 && d.records.ok === d.records.total : false);
 </script>
 
@@ -72,17 +95,37 @@
 
 {#if d === null}
 	<Loader text="Loading…" />
-{:else if d.hosts === 0}
-	<Card>
-		<h2>Let's get your first domain online</h2>
-		<ol class="steps">
-			<li><strong>Create a credential</strong><small>Give KronDNS access to your DNS provider.</small></li>
-			<li><strong>Add a host</strong><small>Enter the domain and pick where its address comes from.</small></li>
-			<li><strong>Relax</strong><small>KronDNS keeps the record up to date, and tells you here if something fails.</small></li>
-		</ol>
-		<div class="row"><Button href="/hosts">Add a host</Button><Button variant="secondary" href="/providers">Credentials</Button></div>
-	</Card>
 {:else}
+	{#if !allDone || celebrate}
+		<Card>
+			<div class="chk">
+				<div class="chk-head">
+					<h2>{allDone ? "You're all set" : "Let's get your first domain online"}</h2>
+					<span class="count">{doneCount} of {steps.length}</span>
+				</div>
+				<div class="prog" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax={steps.length} aria-valuenow={doneCount}>
+					<span style="width: {(doneCount / steps.length) * 100}%"></span>
+				</div>
+				<ol class="steps">
+					{#each steps as st, i}
+						<li class:done={st.done} class:current={i === firstOpen}>
+							<span class="dot" aria-hidden="true">{#if st.done}<IconCheck size={16} stroke={3} />{:else}{i + 1}{/if}</span>
+							<div class="stxt">
+								<strong>{st.title}</strong>
+								<small>{st.done ? 'Done' : st.text}</small>
+							</div>
+							{#if !st.done && st.action}
+								<Button variant={i === firstOpen ? 'primary' : 'secondary'} href={st.href}>{st.action}</Button>
+							{:else if !st.done}
+								<span class="wait">{firstOpen === i ? 'Waiting…' : ''}</span>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			</div>
+		</Card>
+	{/if}
+	{#if d.hosts > 0}
 	<div class="ips">
 		{#each [['IPv4', d.ips.ipv4, d.ips.ipv4Host], ['IPv6', d.ips.ipv6, d.ips.ipv6Host]] as [name, ip, host]}
 			<Card>
@@ -151,6 +194,7 @@
 			{/if}
 		</Card>
 	</div>
+	{/if}
 {/if}
 
 <style>
@@ -259,20 +303,108 @@
 		overflow-wrap: anywhere;
 		min-width: 0;
 	}
-	.steps {
-		margin: 0.75rem 0 1.25rem;
-		padding-left: 1.2rem;
+	.chk {
 		display: grid;
-		gap: 0.75rem;
+		gap: 0.9rem;
 	}
-	.steps li small {
-		display: block;
-	}
-	.row {
+	.chk-head {
 		display: flex;
-		gap: 0.75rem;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 1rem;
+	}
+	.chk-head h2 {
+		margin: 0;
+	}
+	.count {
+		color: var(--muted);
+		font-weight: 700;
+		font-size: 0.9rem;
+	}
+	.prog {
+		height: 0.6rem;
+		border-radius: 1rem;
+		background: var(--bg);
+		box-shadow: inset 0 2px 0 hsl(0 0% 0% / 0.1);
+		overflow: hidden;
+	}
+	.prog span {
+		display: block;
+		height: 100%;
+		border-radius: 1rem;
+		background: var(--primary);
+		transition: width 500ms cubic-bezier(0.4, 0, 0.2, 1);
+	}
+	.steps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.steps li {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		padding: 0.75rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 0.8rem;
+		background: var(--bg);
 		flex-wrap: wrap;
-		padding-bottom: 4px;
+		transition: opacity 200ms ease;
+	}
+	.steps li:not(.done):not(.current) {
+		opacity: 0.75;
+	}
+	.steps li.current {
+		border-color: var(--primary);
+		box-shadow: 0 0 0 1px var(--primary);
+	}
+	.dot {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 1.8rem;
+		height: 1.8rem;
+		border-radius: 50%;
+		border: 2px solid var(--border);
+		font-weight: 800;
+		font-size: 0.85rem;
+		color: var(--muted);
+		transition: background 250ms ease, border-color 250ms ease;
+	}
+	li.current .dot {
+		border-color: var(--primary);
+		color: var(--primary);
+	}
+	li.done .dot {
+		background: hsl(150 60% 38%);
+		border-color: hsl(150 60% 38%);
+		color: white;
+	}
+	.stxt {
+		display: grid;
+		flex: 1;
+		min-width: 12rem;
+	}
+	.stxt small {
+		color: var(--muted);
+	}
+	li.done .stxt strong {
+		text-decoration: line-through;
+		text-decoration-color: var(--muted);
+	}
+	.wait {
+		color: var(--muted);
+		font-weight: 600;
+		font-size: 0.9rem;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.prog span,
+		.dot,
+		.steps li {
+			transition: none;
+		}
 	}
 	.icon {
 		display: grid;
