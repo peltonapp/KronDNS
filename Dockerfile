@@ -25,10 +25,13 @@ COPY --from=build /out/updater /usr/local/bin/updater
 ENTRYPOINT ["/usr/local/bin/updater"]
 
 FROM gcr.io/distroless/static-debian12:nonroot AS krondns
+# The port inside the container. Build with --build-arg PORT=7439 (a build variable in Coolify) to use another
+# one; the listen address, EXPOSE and the health check all follow it.
+ARG PORT=8080
 COPY --from=build /out/krondns /krondns
 COPY --from=build --chown=65532:65532 /out/data /data
-ENV KRONDNS_DB=/data/krondns.db
+ENV KRONDNS_DB=/data/krondns.db KRONDNS_ADDR=:${PORT}
 VOLUME /data
-EXPOSE 8080
+EXPOSE ${PORT}
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 CMD ["/krondns", "healthcheck"]
 ENTRYPOINT ["/krondns"]

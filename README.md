@@ -63,7 +63,7 @@ commands need `--yes`. `users reset-2fa` turns off two-factor sign-in for someon
 | Variable | Default | |
 | --- | --- | --- |
 | `KRONDNS_SECRET_KEY` | required | base64 key, 32 bytes (`openssl rand -base64 32`) |
-| `KRONDNS_ADDR` | `:8080` | listen address |
+| `KRONDNS_ADDR` | `:8080` | listen address. The image takes its default from the build argument `PORT` (`docker build --build-arg PORT=7439 .`), which also sets `EXPOSE` and the health check |
 | `KRONDNS_DB` | `krondns.db` | SQLite file (`/data/krondns.db` in the image) |
 | `KRONDNS_BACKUP_DIR` | `backups/` beside the database | |
 | `KRONDNS_DETECT_INTERVAL` | `60s` | default for how often the address is looked up; Settings, IP detection overrides it (10s to 1 year, or manual) |
