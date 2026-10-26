@@ -19,8 +19,10 @@
 		updatedAt?: string;
 		/** What the signed-in account may do: look (viewer), also update and manage tokens (editor), everything (owner). */
 		role: 'owner' | 'editor' | 'viewer';
-		/** Who owns it, when it is shared with the signed-in account. */
-		owner?: string;
+		/** Who added it (and owns it), with the id and picture version for /api/avatar/<id>?v=<version>. */
+		owner: string;
+		ownerId: number;
+		ownerAvatar: string;
 		/** With how many other accounts the owner shares it. */
 		shared?: number;
 		records: Rec[];
@@ -28,6 +30,7 @@
 
 	let {
 		host: h,
+		me,
 		selected,
 		busy,
 		oncheck,
@@ -38,6 +41,8 @@
 		onhistory
 	}: {
 		host: Host;
+		/** The signed-in account's id, to say "you". */
+		me: number;
 		selected: boolean;
 		busy: boolean;
 		oncheck: (shift: boolean) => void;
@@ -86,6 +91,10 @@
 				</li>
 			{/each}
 		</ul>
+		<p class="by">
+			<img src="/api/avatar/{h.ownerId}?v={h.ownerAvatar}" alt="" width="22" height="22" loading="lazy" />
+			<span>Added by <strong>{h.ownerId === me ? 'you' : h.owner}</strong></span>
+		</p>
 	</Card>
 </div>
 
@@ -122,6 +131,22 @@
 		display: flex;
 		gap: 0.6rem;
 		align-items: center;
+	}
+	.by {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.by img {
+		border-radius: 50%;
+		background: var(--secondary);
+	}
+	.by strong {
+		color: var(--text);
+		font-weight: 600;
 	}
 	.recs {
 		list-style: none;

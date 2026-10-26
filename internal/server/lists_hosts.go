@@ -25,8 +25,11 @@ type hostItemJSON struct {
 	hostJSON
 	// Role is what the signed-in person may do with it: owner, editor or viewer.
 	Role string `json:"role"`
-	// Owner names the account that owns it, for hosts shared with the person.
-	Owner string `json:"owner,omitempty"`
+	// Owner is the account that added the host and owns it: its name, id and the version of its
+	// profile picture (the picture is /api/avatar/<ownerId>?v=<ownerAvatar>).
+	Owner       string `json:"owner"`
+	OwnerID     int64  `json:"ownerId"`
+	OwnerAvatar string `json:"ownerAvatar"`
 	// Shared counts the other accounts it is shared with (shown to the owner).
 	Shared  int           `json:"shared,omitempty"`
 	Records []hostRecJSON `json:"records"`
@@ -50,7 +53,7 @@ func (s *Server) hostQuery(u db.User, req listReq) query {
 	role := `CASE WHEN h.user_id = ` + me + ` THEN 'owner' ELSE (SELECT m.role FROM host_members m WHERE m.host_id = h.id AND m.user_id = ` + me + `) END`
 	q := query{
 		sel: "h.id, h.name, h.mode, h.ipv4, h.ipv6, h.updated_at, " + role + ", " +
-			"CASE WHEN h.user_id = " + me + " THEN '' ELSE (SELECT o.display_name FROM users o WHERE o.id = h.user_id) END, " +
+			"(SELECT o.display_name FROM users o WHERE o.id = h.user_id), h.user_id, (SELECT o.avatar_source FROM users o WHERE o.id = h.user_id), " +
 			"CASE WHEN h.user_id = " + me + " THEN (SELECT COUNT(*) FROM host_members m WHERE m.host_id = h.id) ELSE 0 END",
 		from:  "hosts h",
 		order: hostSorts[req.Sort],
@@ -91,7 +94,7 @@ func (s *Server) handleListHosts(w http.ResponseWriter, r *http.Request, u db.Us
 	scan := func(rows *sql.Rows) (hostItemJSON, error) {
 		var h db.Host
 		it := hostItemJSON{Records: []hostRecJSON{}}
-		err := rows.Scan(&h.ID, &h.Name, &h.Mode, &h.Ipv4, &h.Ipv6, &h.UpdatedAt, &it.Role, &it.Owner, &it.Shared)
+		err := rows.Scan(&h.ID, &h.Name, &h.Mode, &h.Ipv4, &h.Ipv6, &h.UpdatedAt, &it.Role, &it.Owner, &it.OwnerID, &it.OwnerAvatar, &it.Shared)
 		it.hostJSON = toHostJSON(h)
 		return it, err
 	}

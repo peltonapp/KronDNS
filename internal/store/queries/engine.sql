@@ -6,6 +6,9 @@ VALUES (?, ?, ?, ?, ?) RETURNING *;
 -- name: ListProviders :many
 SELECT * FROM providers WHERE user_id = ? ORDER BY name;
 
+-- name: UpdateProvider :execrows
+UPDATE providers SET name = ?, credentials_enc = ?, key_id = ? WHERE id = ? AND user_id = ?;
+
 -- name: GetProvider :one
 SELECT * FROM providers WHERE id = ?;
 

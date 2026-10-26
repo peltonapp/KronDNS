@@ -69,7 +69,7 @@ func (s *Server) handleCreateRecord(w http.ResponseWriter, r *http.Request, u db
 	switch {
 	case !hostnameRe.MatchString(req.Zone):
 		fieldError(w, "zone", "enter the zone, e.g. example.com")
-	case !hostnameRe.MatchString(req.Name) || (req.Name != req.Zone && !strings.HasSuffix(req.Name, "."+req.Zone)):
+	case !recordNameRe.MatchString(req.Name) || (req.Name != req.Zone && !strings.HasSuffix(req.Name, "."+req.Zone)):
 		fieldError(w, "name", "must be the zone or a name inside it, e.g. home."+req.Zone)
 	case req.Type != "A" && req.Type != "AAAA":
 		fieldError(w, "type", "choose A or AAAA")

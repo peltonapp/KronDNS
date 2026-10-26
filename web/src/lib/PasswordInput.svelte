@@ -3,21 +3,26 @@
 	// password, a live character count (counted in code points, like the server does).
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
+	import type { HTMLInputAttributes } from 'svelte/elements';
 
 	let {
 		value = $bindable(''),
 		showLength = false,
 		min = 10,
+		noun = 'password',
 		...rest
 	}: {
 		value?: string;
 		/** Show how many characters have been typed (for new passwords). */
 		showLength?: boolean;
 		min?: number;
-		autocomplete?: 'new-password' | 'current-password';
+		autocomplete?: HTMLInputAttributes['autocomplete'];
 		required?: boolean;
 		placeholder?: string;
 		name?: string;
+		/** What the eye is called, e.g. "secret" (default "password"). */
+		noun?: string;
+		[attr: `data-${string}`]: string | undefined;
 	} = $props();
 
 	let shown = $state(false);
@@ -34,8 +39,8 @@
 		type="button"
 		class="eye"
 		aria-pressed={shown}
-		aria-label={shown ? 'Hide password' : 'Show password'}
-		title={shown ? 'Hide password' : 'Show password'}
+		aria-label={shown ? `Hide ${noun}` : `Show ${noun}`}
+		title={shown ? `Hide ${noun}` : `Show ${noun}`}
 		onmousedown={(e) => e.preventDefault()}
 		onclick={() => (shown = !shown)}
 	>

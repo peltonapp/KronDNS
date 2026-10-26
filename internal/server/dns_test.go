@@ -240,3 +240,73 @@ func TestRevokedTokenStopsWorking(t *testing.T) {
 		t.Fatalf("revoked token still works: %d", rec.Code)
 	}
 }
+
+func TestEditCredential(t *testing.T) {
+	v := newDNSEnv(t)
+	var p providerJSON
+	decodeInto(t, v.post(t, "/api/providers", map[string]any{"kind": "dyndns2", "name": "dyn", "credentials": map[string]string{
+		"server": "https://dyn.example/nic/update", "username": "me", "password": "SECRET-PW", "domain": "example.com"}}, v.admin), &p)
+	url := "/api/providers/" + itoa(p.ID)
+
+	// The edit dialog gets the plain fields and only whether each secret is set.
+	rec := do(t, v.h, "GET", url, nil, v.admin)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "SECRET-PW") {
+		t.Fatalf("get = %d, secret must never be sent: %s", rec.Code, rec.Body)
+	}
+	var d struct {
+		Values  map[string]string
+		Secrets map[string]bool
+	}
+	decodeInto(t, rec, &d)
+	if d.Values["username"] != "me" || d.Values["domain"] != "example.com" || !d.Secrets["password"] || d.Values["password"] != "" {
+		t.Fatalf("detail = %+v", d)
+	}
+
+	put := func(name string, creds map[string]string) *httptest.ResponseRecorder {
+		return do(t, v.h, "PUT", url, map[string]any{"name": name, "credentials": creds}, v.admin)
+	}
+	// An empty secret keeps the stored one; the rest changes.
+	if rec := put("dyn renamed", map[string]string{"server": "https://dyn.example/nic/update", "username": "me2", "password": "", "domain": "example.com, example.org"}); rec.Code != 200 {
+		t.Fatalf("edit = %d %s", rec.Code, rec.Body)
+	}
+	dp, err := v.q.GetProvider(context.Background(), p.ID)
+	if err != nil || dp.Name != "dyn renamed" {
+		t.Fatalf("name = %q %v", dp.Name, err)
+	}
+	box := v.eng.Box
+	plain, err := box.Open(dp.CredentialsEnc, "provider:dyndns2")
+	if err != nil || !strings.Contains(string(plain), `"password":"SECRET-PW"`) || !strings.Contains(string(plain), `"username":"me2"`) || !strings.Contains(string(plain), "example.org") {
+		t.Fatalf("stored = %s %v", plain, err)
+	}
+	// A new secret replaces the old one.
+	if rec := put("dyn renamed", map[string]string{"server": "https://dyn.example/nic/update", "username": "me2", "password": "NEW-PW", "domain": "example.com"}); rec.Code != 200 {
+		t.Fatalf("new secret = %d %s", rec.Code, rec.Body)
+	}
+	dp, _ = v.q.GetProvider(context.Background(), p.ID)
+	if plain, _ = box.Open(dp.CredentialsEnc, "provider:dyndns2"); !strings.Contains(string(plain), "NEW-PW") {
+		t.Fatalf("secret not replaced: %s", plain)
+	}
+	// Required plain fields cannot be emptied, changed details are verified, names stay unique.
+	if rec := put("x", map[string]string{"server": "https://dyn.example/nic/update", "username": "", "password": "", "domain": ""}); rec.Code != 422 {
+		t.Fatalf("empty username = %d", rec.Code)
+	}
+	*v.verifyErr = errors.New("rejected")
+	if rec := put("x", map[string]string{"server": "https://dyn.example/nic/update", "username": "other", "password": "", "domain": ""}); rec.Code != 422 || !strings.Contains(rec.Body.String(), "rejected") {
+		t.Fatalf("a changed credential must be verified: %d %s", rec.Code, rec.Body)
+	}
+	*v.verifyErr = nil
+	var other providerJSON
+	decodeInto(t, v.post(t, "/api/providers", map[string]any{"kind": "cloudflare", "name": "cf", "credentials": map[string]string{"apiToken": "t"}}, v.admin), &other)
+	if rec := put("cf", map[string]string{"server": "https://dyn.example/nic/update", "username": "me2", "password": "", "domain": ""}); rec.Code != 422 {
+		t.Fatalf("duplicate name = %d", rec.Code)
+	}
+	// Someone else's credential does not exist for you.
+	v.createUser(t, "bob", "user")
+	bob := v.login(t, "bob", "a long passphrase")
+	if rec := do(t, v.h, "GET", url, nil, bob); rec.Code != 404 {
+		t.Fatalf("other user get = %d", rec.Code)
+	}
+	if rec := do(t, v.h, "PUT", url, map[string]any{"name": "mine", "credentials": map[string]string{}}, bob); rec.Code != 404 {
+		t.Fatalf("other user put = %d", rec.Code)
+	}
+}

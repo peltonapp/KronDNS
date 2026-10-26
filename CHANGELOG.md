@@ -13,6 +13,10 @@ webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily ba
 pagination and bulk actions.
 
 ### Added
+- Edit a credential: rename it or change its details; secrets stay as stored unless a new one is typed, changed details are checked again, and the audit log records which fields changed (never the values). The provider cannot be changed.
+- Wildcard hosts: `*.example.com` can be added as a host and keeps a wildcard record current (DuckDNS refuses it, since every name under a DuckDNS name already resolves).
+- Each host shows who added it, with their profile picture.
+- Secret fields in the credential dialog have an eye to show what was typed.
 - A credential's domain field takes several domains separated by commas (Namecheap, and dyndns2 services): each name uses the longest listed domain it lies in, and a bad entry is refused when the credential is saved. Namecheap passwords are per domain, so list several only when they share one.
 - Providers: DigitalOcean, Gandi, deSEC, Porkbun, DuckDNS, any dyndns2 service and a custom URL.
 - Share hosts with other accounts as viewer or editor; shared hosts show up in the list, dashboard, activity and alerts.
@@ -25,6 +29,7 @@ pagination and bulk actions.
 - Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
 
 ### Fixed
+- The credential dialog tells browsers and password managers not to fill its fields (they are keys for a DNS provider, not a sign-in for KronDNS).
 - Dropdowns: scrolling the list (wheel, touch or the arrow keys) used to close it, so long lists could not be scrolled. Type-to-select now works while the list is closed or open, repeats of a letter step through the matches, a space inside a typed word no longer picks the row, Home/End/PageUp/PageDown work, and the mouse no longer steals the keyboard's highlight.
 - A database directory the server cannot write to now fails with a message that names the path and the cause (in Docker: mount a volume at `/data` or `chown 65532:65532` the mounted directory) instead of SQLite's "unable to open database file (14)".
 - Behind a reverse proxy every client looked like the proxy. `KRONDNS_TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For` / `X-Real-IP` are believed, so a webhook without `ip=`, the rate limits, sessions and the audit log see the real address.

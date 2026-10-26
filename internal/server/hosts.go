@@ -14,6 +14,10 @@ import (
 
 var hostnameRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
+// recordNameRe is a name a record can have: a host name, optionally with a wildcard label in front
+// (*.example.com answers for every name under example.com that has no record of its own).
+var recordNameRe = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+
 func idParam(r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	return id, err == nil
@@ -86,8 +90,8 @@ func (s *Server) handleCreateHost(w http.ResponseWriter, r *http.Request, u db.U
 	}
 
 	domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(req.Domain), "."))
-	if !hostnameRe.MatchString(domain) {
-		fieldError(w, "domain", "enter a full domain name, e.g. home.example.com")
+	if !recordNameRe.MatchString(domain) {
+		fieldError(w, "domain", "enter a full domain name, e.g. home.example.com, or *.example.com for every subdomain")
 		return
 	}
 	prov, err := s.Q.GetProvider(r.Context(), req.ProviderID)
@@ -129,7 +133,7 @@ func (s *Server) handleCreateHost(w http.ResponseWriter, r *http.Request, u db.U
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		if zone, err = res.ResolveZone(ctx, domain); err != nil {
+		if zone, err = res.ResolveZone(ctx, strings.TrimPrefix(domain, "*.")); err != nil { // a wildcard lives in its parent's zone
 			fieldError(w, "zone", err.Error()+". You can enter the zone yourself.")
 			return
 		}

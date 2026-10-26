@@ -41,6 +41,9 @@ type duckdns struct {
 
 func (d *duckdns) sub(fqdn string) (string, error) {
 	fqdn = strings.ToLower(strings.TrimSuffix(fqdn, "."))
+	if parent, wild := strings.CutPrefix(fqdn, "*."); wild {
+		return "", &Error{Err: fmt.Errorf("duckdns: every name under %s already points to the same address, so use %s instead of a wildcard", parent, parent)}
+	}
 	name, ok := strings.CutSuffix(fqdn, ".duckdns.org")
 	if !ok || name == "" || strings.Contains(name, ".") {
 		return "", &Error{Err: fmt.Errorf("duckdns: %s is not a name directly under duckdns.org (like home.duckdns.org)", fqdn)}

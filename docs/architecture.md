@@ -205,3 +205,7 @@ Besides email, a person can add push channels (`internal/notify/push.go`, `chann
 ## Behind a reverse proxy
 
 `clientIP` (`internal/server/http.go`) is the address of the TCP peer. Only when that peer is inside `KRONDNS_TRUSTED_PROXIES` (empty by default) are `X-Forwarded-For` and `X-Real-IP` read: the entries of `X-Forwarded-For` are walked from the right and the first one that is not itself a trusted proxy is the client, so an address a client adds to the header is never believed. The address matters for the webhook and dyndns2 fallback ("the caller's address"), the rate limits on sign-in and push endpoints, the session list and the audit log. `X-Forwarded-Proto` decides the `Secure` cookie flag, and the proxy must forward `Host` (the same-origin check compares it).
+
+## Wildcard names and credential edits
+
+A host or record name may start with one wildcard label (`recordNameRe` in `hosts.go`): `*.example.com` lives in the zone of `example.com`, which is what zone lookup is asked about, and adapters turn it into the relative name `*`. A credential is edited with `GET/PUT /api/providers/{id}`: the GET returns the fields that are not secret and only whether each secret is set; the PUT keeps every secret field that comes back empty, verifies the result when something changed, and seals it again (a new ciphertext, which also refreshes the engine's adapter cache).

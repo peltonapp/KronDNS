@@ -182,6 +182,8 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("GET /api/providers/kinds", s.requireUser(s.handleProviderKinds))
 	mux.HandleFunc("GET /api/providers", s.requireUser(s.handleListProviders))
 	mux.HandleFunc("POST /api/providers", s.requireUser(s.handleCreateProvider))
+	mux.HandleFunc("GET /api/providers/{id}", s.requireUser(s.handleGetProvider))
+	mux.HandleFunc("PUT /api/providers/{id}", s.requireUser(s.handleUpdateProvider))
 	mux.HandleFunc("DELETE /api/providers/{id}", s.requireUser(s.handleDeleteProvider))
 	mux.HandleFunc("GET /api/hosts", s.requireUser(s.handleListHosts))
 	mux.HandleFunc("POST /api/hosts", s.requireUser(s.handleCreateHost))

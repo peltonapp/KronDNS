@@ -1028,6 +1028,32 @@ func (q *Queries) TouchHostToken(ctx context.Context, id int64) error {
 	return err
 }
 
+const updateProvider = `-- name: UpdateProvider :execrows
+UPDATE providers SET name = ?, credentials_enc = ?, key_id = ? WHERE id = ? AND user_id = ?
+`
+
+type UpdateProviderParams struct {
+	Name           string
+	CredentialsEnc []byte
+	KeyID          string
+	ID             int64
+	UserID         int64
+}
+
+func (q *Queries) UpdateProvider(ctx context.Context, arg UpdateProviderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateProvider,
+		arg.Name,
+		arg.CredentialsEnc,
+		arg.KeyID,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertJob = `-- name: UpsertJob :exec
 INSERT INTO jobs (record_id, desired, run_after) VALUES (?, ?, ?)
 ON CONFLICT(record_id) WHERE state IN ('pending','running')

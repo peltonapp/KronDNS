@@ -16,6 +16,7 @@
 	import SortSelect from '#lib/SortSelect.svelte';
 	import IconPlug from '@tabler/icons-svelte/icons/plug-connected';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
+	import IconPencil from '@tabler/icons-svelte/icons/pencil';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 
 	interface Cred extends Credential { createdAt: string }
@@ -25,6 +26,7 @@
 	let bulkMsg = $state('');
 	let kinds = $state<Kind[]>([]);
 	let open = $state(false);
+	let editId = $state<number | null>(null);
 	let error = $state('');
 	let autoOpened = false; // the dashboard checklist links here with ?add
 
@@ -105,7 +107,8 @@
 			<li class:on={sel.has(c.id)}>
 				<Check label="Select {c.name}" checked={sel.has(c.id)} onclick={(e) => list.click(c.id, e.shiftKey)} />
 				<div><strong>{c.name}</strong><small>{label(c.kind)}</small></div>
-				<button class="icon" aria-label="Delete {c.name}" onclick={() => remove(c)}><IconTrash size={20} /></button>
+				<button class="icon" aria-label="Edit {c.name}" title="Edit" onclick={() => (editId = c.id)}><IconPencil size={20} /></button>
+				<button class="icon danger" aria-label="Delete {c.name}" title="Delete" onclick={() => remove(c)}><IconTrash size={20} /></button>
 			</li>
 		{/each}
 	</ul>
@@ -116,7 +119,14 @@
 	</BulkBar>
 {/if}
 
-<CredentialModal {open} {kinds} onclose={() => (open = false)} oncreated={async () => { open = false; await list.load(); }} />
+<CredentialModal
+	open={open || editId !== null}
+	{kinds}
+	{editId}
+	onclose={() => { open = false; editId = null; }}
+	oncreated={async () => { open = false; await list.load(); }}
+	onsaved={async () => { editId = null; await list.load(); }}
+/>
 
 <style>
 	.tools {
@@ -180,6 +190,9 @@
 	}
 	.icon:hover {
 		background: var(--secondary);
+		color: var(--text);
+	}
+	.icon.danger:hover {
 		color: var(--danger);
 	}
 	.nomatch {

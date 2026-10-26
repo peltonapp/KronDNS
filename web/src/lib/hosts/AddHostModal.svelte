@@ -120,7 +120,7 @@
 		{/if}
 	{:else}
 		<form id="addhost" onsubmit={submit}>
-			<Field label="Domain" hint="The full name to keep updated, e.g. home.example.com" error={err?.field === 'domain' ? err.msg : ''}>
+			<Field label="Domain" hint="The full name to keep updated, e.g. home.example.com. Start with *. (*.example.com) to cover every subdomain." error={err?.field === 'domain' ? err.msg : ''}>
 				<input class="input mono" bind:value={f.domain} placeholder="home.example.com" autocapitalize="none" spellcheck="false" required />
 			</Field>
 

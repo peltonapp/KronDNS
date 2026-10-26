@@ -8,6 +8,7 @@
 	import Button from '#lib/Button.svelte';
 	import { type Kind } from '#lib/CredentialModal.svelte';
 	import AddHostModal from '#lib/hosts/AddHostModal.svelte';
+	import { page as route } from '$app/state';
 	import HostCard, { type Host } from '#lib/hosts/HostCard.svelte';
 	import TokensModal from '#lib/hosts/TokensModal.svelte';
 	import ShareModal from '#lib/hosts/ShareModal.svelte';
@@ -26,6 +27,7 @@
 
 	// The list pages, sorts and searches on the server; status changes come from the
 	// background worker, so it also refreshes every few seconds.
+	const me = $derived(route.data.user?.id ?? 0);
 	const list = new ServerList<Host>('hosts', '/api/hosts', { poll: 5000, sort: 'name' });
 	const sel = list.sel;
 	let kinds = $state<Kind[]>([]);
@@ -180,6 +182,7 @@
 	{#each list.items ?? [] as h (h.id)}
 		<HostCard
 			host={h}
+			{me}
 			selected={sel.has(h.id)}
 			busy={acting}
 			oncheck={(shift) => list.click(h.id, shift)}

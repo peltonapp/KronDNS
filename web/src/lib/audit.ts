@@ -44,6 +44,7 @@ const PHRASES: Record<string, (e: Entry) => [string, Tone]> = {
 	'record.create': (e) => [`added the ${d(e, 'type')} record ${d(e, 'name')} to ${e.target}`, 'neutral'],
 	'record.delete': (e) => [`removed the ${d(e, 'type')} record of ${e.target}`, 'warn'],
 	'credential.create': (e) => [`added the credential ${e.target} (${d(e, 'provider')})`, 'ok'],
+	'credential.update': (e) => [`changed the credential ${e.target}`, 'ok'],
 	'credential.delete': (e) => [`deleted the credential ${e.target}`, 'warn'],
 	'token.create': (e) => [`created the webhook token ${e.target}`, 'neutral'],
 	'token.revoke': (e) => [`revoked ${e.target}`, 'neutral'],
