@@ -257,3 +257,54 @@ func TestDyndns2SeveralDomains(t *testing.T) {
 		t.Fatal("a bad entry in the list must be refused")
 	}
 }
+
+func TestNamecheapDeclaredUTF16(t *testing.T) {
+	// What Namecheap really sends: a UTF-16 declaration on UTF-8 bytes.
+	decl := `<?xml version="1.0" encoding="utf-16"?>`
+	ok := decl + `<interface-response><Command>SETDNSHOST</Command><IP>203.0.113.7</IP><ErrCount>0</ErrCount><Done>true</Done></interface-response>`
+	bad := decl + `<interface-response><ErrCount>1</ErrCount><errors><Err1>Passwords do not match</Err1></errors></interface-response>`
+	body := ok
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }))
+	defer srv.Close()
+	old := NamecheapBase
+	NamecheapBase = srv.URL
+	defer func() { NamecheapBase = old }()
+
+	up, err := New("namecheap", creds(map[string]string{"domain": "example.com", "password": "pw"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := Record{Name: "home.example.com", Type: "A"}
+	if err := up.Update(context.Background(), rec, "203.0.113.7"); err != nil {
+		t.Fatalf("a UTF-16 declaration on UTF-8 bytes must be readable: %v", err)
+	}
+	body = bad
+	if err := up.Update(context.Background(), rec, "203.0.113.7"); err == nil || !strings.Contains(err.Error(), "Passwords do not match") {
+		t.Fatalf("the error must still come through: %v", err)
+	}
+	// A real UTF-16 answer with a byte order mark, either way round.
+	u16 := func(s string, big bool) string {
+		out := []byte{0xFF, 0xFE}
+		if big {
+			out = []byte{0xFE, 0xFF}
+		}
+		for _, c := range []rune(s) {
+			if big {
+				out = append(out, byte(c>>8), byte(c))
+			} else {
+				out = append(out, byte(c), byte(c>>8))
+			}
+		}
+		return string(out)
+	}
+	for _, big := range []bool{false, true} {
+		body = u16(ok, big)
+		if err := up.Update(context.Background(), rec, "203.0.113.7"); err != nil {
+			t.Fatalf("real UTF-16 (big endian %v): %v", big, err)
+		}
+	}
+	body = "<html>oops"
+	if err := up.Update(context.Background(), rec, "203.0.113.7"); err == nil {
+		t.Fatal("garbage is still an error")
+	}
+}

@@ -9,8 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // NamecheapBase is Namecheap's dynamic DNS endpoint.
@@ -75,10 +77,33 @@ func (n *namecheap) call(ctx context.Context, host, domain, ip string) (ncRespon
 		return ncResponse{}, &Error{Err: fmt.Errorf("namecheap: HTTP %d", resp.StatusCode), Retryable: true, RetryAfter: time.Minute}
 	}
 	var out ncResponse
-	if err := xml.Unmarshal(raw, &out); err != nil {
+	if err := xml.Unmarshal(normalizeXML(raw), &out); err != nil {
 		return out, &Error{Err: fmt.Errorf("namecheap: unreadable answer (HTTP %d)", resp.StatusCode), Retryable: true}
 	}
 	return out, nil
+}
+
+var xmlDecl = regexp.MustCompile(`(?i)^\s*<\?xml[^>]*\?>`)
+
+// normalizeXML makes Namecheap's answer readable. Its XML says encoding="utf-16" while the bytes are
+// plain UTF-8, which Go's parser refuses ("unreadable answer"). CronDNS works around it the same way:
+// the declaration is replaced by a correct one. An answer that really is UTF-16 (a byte order mark)
+// is converted first.
+func normalizeXML(raw []byte) []byte {
+	if len(raw) >= 2 && ((raw[0] == 0xFF && raw[1] == 0xFE) || (raw[0] == 0xFE && raw[1] == 0xFF)) {
+		big := raw[0] == 0xFE
+		u := make([]uint16, 0, len(raw)/2)
+		for i := 2; i+1 < len(raw); i += 2 {
+			if big {
+				u = append(u, uint16(raw[i])<<8|uint16(raw[i+1]))
+			} else {
+				u = append(u, uint16(raw[i+1])<<8|uint16(raw[i]))
+			}
+		}
+		raw = []byte(string(utf16.Decode(u)))
+	}
+	raw = []byte(strings.TrimPrefix(string(raw), "\ufeff"))
+	return xmlDecl.ReplaceAll(raw, []byte(`<?xml version="1.0" encoding="UTF-8"?>`))
 }
 
 // hostPart splits a full name into the listed domain it lies in and the name inside it ("@" for

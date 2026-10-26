@@ -29,6 +29,7 @@ pagination and bulk actions.
 - Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
 
 ### Fixed
+- Namecheap: the answer was refused as "unreadable answer (HTTP 200)". Namecheap's XML declares `encoding="utf-16"` on UTF-8 text, which Go's parser rejects; the declaration is now corrected before parsing (the same workaround CronDNS uses), and a real UTF-16 answer is converted.
 - The credential dialog tells browsers and password managers not to fill its fields (they are keys for a DNS provider, not a sign-in for KronDNS).
 - Dropdowns: scrolling the list (wheel, touch or the arrow keys) used to close it, so long lists could not be scrolled. Type-to-select now works while the list is closed or open, repeats of a letter step through the matches, a space inside a typed word no longer picks the row, Home/End/PageUp/PageDown work, and the mouse no longer steals the keyboard's highlight.
 - A database directory the server cannot write to now fails with a message that names the path and the cause (in Docker: mount a volume at `/data` or `chown 65532:65532` the mounted directory) instead of SQLite's "unable to open database file (14)".
