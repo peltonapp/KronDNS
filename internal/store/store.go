@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -23,6 +24,9 @@ type Store struct {
 
 // Open opens the SQLite database in WAL mode and applies pending migrations.
 func Open(path string) (*Store, error) {
+	if err := checkWritable(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("database %s: %w", path, err)
+	}
 	sqlDB, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
 		return nil, err
@@ -32,9 +36,25 @@ func Open(path string) (*Store, error) {
 	s := &Store{DB: sqlDB, Q: db.New(sqlDB)}
 	if err := s.migrate(); err != nil {
 		sqlDB.Close()
-		return nil, err
+		return nil, fmt.Errorf("database %s: %w", path, err)
 	}
 	return s, nil
+}
+
+// checkWritable says why the database cannot be created in dir, instead of SQLite's bare
+// "unable to open database file (14)". SQLite also needs to create its -wal and -shm files there.
+func checkWritable(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("cannot create the directory: %w", err)
+	}
+	f, err := os.CreateTemp(dir, ".krondns-write-test-*")
+	if err != nil {
+		return fmt.Errorf("the directory is not writable by this process (%w). In Docker the server runs as uid 65532: "+
+			"mount a Docker volume at /data, or chown 65532:65532 the directory you mounted", err)
+	}
+	name := f.Name()
+	f.Close()
+	return os.Remove(name)
 }
 
 // dsn builds a SQLite URI that survives Windows drive letters, backslashes and

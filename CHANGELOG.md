@@ -24,6 +24,7 @@ pagination and bulk actions.
 - Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
 
 ### Fixed
+- A database directory the server cannot write to now fails with a message that names the path and the cause (in Docker: mount a volume at `/data` or `chown 65532:65532` the mounted directory) instead of SQLite's "unable to open database file (14)".
 - Behind a reverse proxy every client looked like the proxy. `KRONDNS_TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For` / `X-Real-IP` are believed, so a webhook without `ip=`, the rate limits, sessions and the audit log see the real address.
 
 ### Changed
