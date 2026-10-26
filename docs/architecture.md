@@ -209,3 +209,15 @@ Besides email, a person can add push channels (`internal/notify/push.go`, `chann
 ## Wildcard names and credential edits
 
 A host or record name may start with one wildcard label (`recordNameRe` in `hosts.go`): `*.example.com` lives in the zone of `example.com`, which is what zone lookup is asked about, and adapters turn it into the relative name `*`. A credential is edited with `GET/PUT /api/providers/{id}`: the GET returns the fields that are not secret and only whether each secret is set; the PUT keeps every secret field that comes back empty, verifies the result when something changed, and seals it again (a new ciphertext, which also refreshes the engine's adapter cache).
+
+## Sign-in protection
+
+`handleLogin` runs these checks in order, before the slow password hash:
+
+1. Hard blocks: 5 failures per address and name, or 30 per address, in 15 minutes give `429` with `Retry-After`.
+2. Account pace: failures per name across every address (`loginAcct`) set a minimum spacing between password checks for that name (none below 10 failures, then 2 s per ten failures, at most 30 s). It never locks the account, so failing on purpose cannot lock the owner out.
+3. Captcha, when the `signin` setting is `always`, or `suspicious` and the counters look like guessing (`403` with `field: "captcha"`).
+4. The password (a dummy hash is checked for unknown names, so timing does not reveal them).
+
+The captcha (`internal/auth/captcha.go`) is a proof-of-work puzzle in the ALTCHA scheme: `challenge = SHA-256(salt + number)`, HMAC-signed with a key held in memory, single use, valid ten minutes. The browser solves it in a worker (`web/src/lib/captcha.worker.ts`, with its own SHA-256 because `crypto.subtle` needs https). It makes each automated guess cost work; it does not tell humans from bots, and the failure limits remain the real defence. Puzzles are requested from `GET /api/auth/captcha` (30 per minute per address). `GET /api/settings/connection` (admin) reports the peer address, the address KronDNS takes the request to come from, and whether forwarding headers are trusted.
+

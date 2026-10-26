@@ -52,6 +52,7 @@ const PHRASES: Record<string, (e: Entry) => [string, Tone]> = {
 	'backup.upload': () => ['uploaded a backup', 'neutral'],
 	'backup.delete': (e) => [`deleted the backup ${e.target}`, 'warn'],
 	'backup.restore': (e) => [`restored the backup ${e.target}`, 'bad'],
+	'auth.login_blocked': (e) => [`was blocked from signing in as ${e.target} for 15 minutes after repeated failures`, 'warn'],
 	'update.apply': () => ['started an update', 'warn']
 };
 

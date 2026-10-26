@@ -50,6 +50,10 @@ type Server struct {
 	Deps
 	loginPair  *auth.Limiter
 	loginIP    *auth.Limiter
+	loginAcct  *auth.Limiter // failures per account name across every address
+	acctGate   acctGate
+	captcha    *auth.Captcha
+	captchaIP  *auth.Limiter
 	setupIP    *auth.Limiter
 	pushIP     *auth.Limiter
 	previewIP  *auth.Limiter
@@ -82,6 +86,9 @@ func New(spa fs.FS, d Deps) http.Handler {
 		Deps:          d,
 		loginPair:     auth.NewLimiter(5, 15*time.Minute),
 		loginIP:       auth.NewLimiter(30, 15*time.Minute),
+		loginAcct:     auth.NewLimiter(1<<30, 15*time.Minute), // only counts: the response to it is a pause, not a block
+		captcha:       auth.NewCaptcha(),
+		captchaIP:     auth.NewLimiter(30, time.Minute),
 		setupIP:       auth.NewLimiter(10, 5*time.Minute),
 		pushIP:        auth.NewLimiter(20, 5*time.Minute),
 		previewIP:     auth.NewLimiter(30, time.Minute),
@@ -103,6 +110,11 @@ func New(spa fs.FS, d Deps) http.Handler {
 	mux.HandleFunc("POST /api/setup/verify", s.handleSetupVerify)
 	mux.HandleFunc("POST /api/setup/complete", s.handleSetupComplete)
 
+	mux.HandleFunc("GET /api/auth/options", s.handleAuthOptions)
+	mux.HandleFunc("GET /api/auth/captcha", s.handleCaptcha)
+	mux.HandleFunc("GET /api/settings/signin", s.requireAdmin(s.handleGetSignin))
+	mux.HandleFunc("PUT /api/settings/signin", s.requireAdmin(s.audited("settings.signin", "settings", fixed("Sign-in protection"), s.handlePutSignin)))
+	mux.HandleFunc("GET /api/settings/connection", s.requireAdmin(s.handleConnection))
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/login/2fa", s.handleLogin2FA)
 	mux.HandleFunc("POST /api/auth/passkey/begin", s.handlePasskeyLoginBegin)

@@ -94,16 +94,32 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, q *db.Quer
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Login, Password string }
+	var req struct{ Login, Password, Captcha string }
 	if !decode(w, r, &req) {
 		return
 	}
 	login := strings.TrimSpace(req.Login)
 	ip := clientIP(r)
-	pairKey, ipKey := ip+"|"+strings.ToLower(login), ip
-	if s.loginPair.Blocked(pairKey) || s.loginIP.Blocked(ipKey) {
+	acctKey := strings.ToLower(clip(login, 128))
+	pairKey := ip + "|" + acctKey
+	if s.loginPair.Blocked(pairKey) || s.loginIP.Blocked(ip) {
 		w.Header().Set("Retry-After", "900")
 		apiError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return
+	}
+	st := s.signinState(pairKey, ip, acctKey)
+	// A name that is being guessed at, from anywhere, is checked at a growing pace (never locked).
+	if wait, ok := s.acctGate.allow(acctKey, acctSpacing(st.acct)); !ok {
+		w.Header().Set("Retry-After", retrySeconds(wait))
+		apiError(w, http.StatusTooManyRequests, "too many attempts on this account, wait "+retrySeconds(wait)+" seconds and try again")
+		return
+	}
+	// The captcha is checked before the password, which also keeps the slow hash for real attempts.
+	if captchaNeeded(s.signinSettings(r.Context()).Captcha, st) && !s.captcha.Verify(req.Captcha) {
+		if req.Captcha != "" {
+			s.loginIP.Fail(ip) // a wrong answer is a failed attempt
+		}
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "please complete the check first", "field": "captcha", "captcha": true, "status": 403})
 		return
 	}
 
@@ -114,9 +130,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, _ := secrets.VerifyPassword(req.Password, hash)
 	if err != nil || !ok {
-		s.loginPair.Fail(pairKey)
-		s.loginIP.Fail(ipKey)
+		pair := s.loginPair.Fail(pairKey)
+		s.loginIP.Fail(ip)
+		s.loginAcct.Fail(acctKey)
 		s.audit(r, db.User{}, "auth.login_failed", "user", clip(login, 64), 0, nil)
+		if pair == s.loginPair.Max() { // once, when the block starts
+			s.audit(r, db.User{}, "auth.login_blocked", "user", clip(login, 64), 0, map[string]any{"for": "15 minutes"})
+		}
 		apiError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}

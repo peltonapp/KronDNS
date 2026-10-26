@@ -31,6 +31,39 @@
 		}
 	}
 
+	// --- sign-in protection ----------------------------------------------
+	const CAPTCHA = [
+		{ value: 'off', label: 'Off' },
+		{ value: 'suspicious', label: 'After failed attempts' },
+		{ value: 'always', label: 'Every sign-in' }
+	];
+	let captcha = $state('off');
+	let captchaMsg = $state('');
+	$effect(() => {
+		api<{ captcha: string }>('/api/settings/signin').then((r) => (captcha = r.captcha));
+	});
+	async function saveCaptcha(v: string | number) {
+		captchaMsg = '';
+		try {
+			await api('/api/settings/signin', { method: 'PUT', body: { captcha: String(v) } });
+			captchaMsg = 'Saved';
+		} catch (x) {
+			captchaMsg = x instanceof ApiError ? x.message : 'Could not reach the server';
+		}
+	}
+
+	// --- how requests arrive ---------------------------------------------
+	interface Conn { seenAs: string; peer: string; forwarded: boolean; trusted: boolean }
+	let conn = $state<Conn | null>(null);
+	$effect(() => {
+		api<Conn>('/api/settings/connection').then((r) => (conn = r), () => {});
+	});
+	const proxyHint = $derived(
+		!conn ? '' : conn.seenAs !== conn.peer ? 'Working: the real client address is read from the proxy.'
+		: conn.forwarded ? `The request carries forwarding headers, but ${conn.peer} is not a trusted proxy. Set KRONDNS_TRUSTED_PROXIES to include it.`
+		: 'No forwarding headers seen. Without a reverse proxy this is right; behind one, make it send X-Forwarded-For.'
+	);
+
 	// --- audit log retention ---------------------------------------------
 	const KEEP = [
 		{ value: '30', label: '30 days' },
@@ -88,5 +121,40 @@
 			<Select bind:value={keep} label="Keep entries for" options={KEEP} compact onselect={saveKeep} />
 		</Field>
 		<Status text={keepMsg} />
+	</div>
+</section>
+
+<section>
+	<div class="about">
+		<h2>Sign-in protection</h2>
+		<p>
+			Failed sign-ins are always limited per address and per account, and an account that is being guessed at is slowed down,
+			never locked. The check below is optional: the browser solves a small puzzle (about a second of work) before the password
+			is tried. It costs a script a little for every guess; it does not tell humans from bots.
+		</p>
+	</div>
+	<div class="controls">
+		<Field label="Ask for the check">
+			<Select bind:value={captcha} label="Ask for the check" options={CAPTCHA} compact onselect={saveCaptcha} />
+		</Field>
+		<Status text={captchaMsg} />
+	</div>
+</section>
+
+<section>
+	<div class="about">
+		<h2>Behind a reverse proxy</h2>
+		<p>
+			Sessions, the audit log and the limits above use the client's address. Behind nginx, Caddy or Traefik that is only known
+			if the proxy forwards it and KronDNS trusts the proxy (<code>KRONDNS_TRUSTED_PROXIES</code>).
+		</p>
+	</div>
+	<div class="controls">
+		{#if conn}
+			<p class="conn">
+				This page reached KronDNS from <code>{conn.peer}</code> and is counted as <code>{conn.seenAs}</code>.
+			</p>
+			<p class="conn">{proxyHint}</p>
+		{/if}
 	</div>
 </section>

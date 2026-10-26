@@ -2,6 +2,7 @@
 	import PasswordInput from '#lib/PasswordInput.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { api, ApiError } from '#lib/api';
+	import { solveCaptcha } from '#lib/captcha';
 	import Button from '#lib/Button.svelte';
 	import Card from '#lib/Card.svelte';
 	import Field from '#lib/Field.svelte';
@@ -16,6 +17,23 @@
 	// Set once the password was right and the account asks for a code as well.
 	let ticket = $state('');
 	let code = $state('');
+	// Whether the sign-in asks for the proof-of-work check every time (Settings → Instance).
+	let captcha = $state('off');
+	let checking = $state(false);
+
+	$effect(() => {
+		api<{ captcha: string }>('/api/auth/options').then((r) => (captcha = r.captcha), () => {});
+	});
+
+	// Solves the check, which the server asks for always, or once a sign-in looks like guessing.
+	async function withCheck() {
+		checking = true;
+		try {
+			return await solveCaptcha(login);
+		} finally {
+			checking = false;
+		}
+	}
 
 	async function done() {
 		await invalidateAll();
@@ -27,7 +45,14 @@
 		busy = true;
 		error = '';
 		try {
-			const r = await api<{ twoFactor?: boolean; ticket?: string }>('/api/auth/login', { body: { login, password } });
+			const send = (c = '') => api<{ twoFactor?: boolean; ticket?: string }>('/api/auth/login', { body: { login, password, captcha: c } });
+			let r;
+			try {
+				r = await send(captcha === 'always' ? await withCheck() : '');
+			} catch (err) {
+				if (!(err instanceof ApiError && err.field === 'captcha')) throw err;
+				r = await send(await withCheck());
+			}
 			if (r.twoFactor && r.ticket) ticket = r.ticket;
 			else await done();
 		} catch (err) {
@@ -83,7 +108,7 @@
 				<Field label="Password" {error}>
 					<PasswordInput bind:value={password} autocomplete="current-password" required />
 				</Field>
-				<Button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+				<Button type="submit" disabled={busy}>{checking ? 'Checking…' : busy ? 'Signing in…' : 'Sign in'}</Button>
 				{#if passkeysSupported()}
 					<div class="or"><span>or</span></div>
 					<Button type="button" variant="secondary" onclick={withPasskey} disabled={busy}><IconKey size={18} /> Sign in with a passkey</Button>

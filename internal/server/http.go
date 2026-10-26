@@ -40,6 +40,12 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 // Without them clientIP is the address of the TCP connection, so a client can never choose its own.
 var TrustedProxies []netip.Prefix
 
+// peerTrusted says whether an address (as text) is one of the trusted proxies.
+func peerTrusted(host string) bool {
+	a, err := netip.ParseAddr(host)
+	return err == nil && trusted(a.Unmap())
+}
+
 func trusted(a netip.Addr) bool {
 	for _, p := range TrustedProxies {
 		if p.Contains(a) {
