@@ -68,6 +68,7 @@ commands need `--yes`. `users reset-2fa` turns off two-factor sign-in for someon
 | `KRONDNS_BACKUP_DIR` | `backups/` beside the database | |
 | `KRONDNS_DETECT_INTERVAL` | `60s` | default for how often the address is looked up; Settings, IP detection overrides it (10s to 1 year, or manual) |
 | `KRONDNS_ALLOW_PRIVATE_TARGETS` | `false` | let dyndns2 and custom-URL providers reach private network addresses |
+| `KRONDNS_TRUSTED_PROXIES` | empty | reverse proxies whose `X-Forwarded-For` / `X-Real-IP` are believed, comma-separated addresses or CIDRs (`10.0.0.0/8,172.16.0.0/12`). Needed behind a proxy: without it every client appears as the proxy, so the "caller's address" of a webhook, rate limits and the audit log all show the proxy |
 | `UPDATER_URL`, `UPDATER_SECRET` | set by the compose file | in-app updates; remove the `updater` service to turn them off |
 
 Everything else is set in the web interface. Put KronDNS behind a reverse proxy that terminates HTTPS and forwards

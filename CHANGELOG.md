@@ -23,5 +23,8 @@ pagination and bulk actions.
 - Two-factor sign-in with an authenticator app (TOTP), with recovery codes; `krondns users reset-2fa`.
 - Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
 
+### Fixed
+- Behind a reverse proxy every client looked like the proxy. `KRONDNS_TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For` / `X-Real-IP` are believed, so a webhook without `ip=`, the rate limits, sessions and the audit log see the real address.
+
 ### Changed
 - Lists page, sort and search on the server (hosts, credentials, users, invites, tokens, sessions, activity, backups): only the visible page is loaded, search takes words and `key:value` filters, and "Select all" works across pages.

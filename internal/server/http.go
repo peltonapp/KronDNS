@@ -36,10 +36,43 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
+// TrustedProxies are the peers whose forwarding headers are believed (set from KRONDNS_TRUSTED_PROXIES).
+// Without them clientIP is the address of the TCP connection, so a client can never choose its own.
+var TrustedProxies []netip.Prefix
+
+func trusted(a netip.Addr) bool {
+	for _, p := range TrustedProxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientIP is the address of whoever made the request. Behind a reverse proxy that is in
+// TrustedProxies, it is the first address in X-Forwarded-For that is not itself a trusted proxy,
+// reading from the right (the proxy nearest to us appends the address it saw), or X-Real-IP.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil || len(TrustedProxies) == 0 || !trusted(peer.Unmap()) {
+		return host
+	}
+	parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
+		if err != nil {
+			break // garbage: stop believing the header
+		}
+		if a = a.Unmap(); !trusted(a) {
+			return a.String()
+		}
+	}
+	if a, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get("X-Real-IP"))); err == nil {
+		return a.Unmap().String()
 	}
 	return host
 }

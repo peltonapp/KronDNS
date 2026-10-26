@@ -201,3 +201,7 @@ Besides email, a person can add push channels (`internal/notify/push.go`, `chann
 
 ## Planned (later)
 - Real OAuth for Cloudflare (needs a client registered per instance; the prefilled token link is the stand-in).
+
+## Behind a reverse proxy
+
+`clientIP` (`internal/server/http.go`) is the address of the TCP peer. Only when that peer is inside `KRONDNS_TRUSTED_PROXIES` (empty by default) are `X-Forwarded-For` and `X-Real-IP` read: the entries of `X-Forwarded-For` are walked from the right and the first one that is not itself a trusted proxy is the client, so an address a client adds to the header is never believed. The address matters for the webhook and dyndns2 fallback ("the caller's address"), the rate limits on sign-in and push endpoints, the session list and the audit log. `X-Forwarded-Proto` decides the `Secure` cookie flag, and the proxy must forward `Host` (the same-origin check compares it).

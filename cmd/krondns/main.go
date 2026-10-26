@@ -90,6 +90,7 @@ func run() error {
 		provider.CloudflareBase = strings.TrimRight(v, "/")
 	}
 	provider.AllowPrivateTargets = cfg.AllowPrivateTargets
+	server.TrustedProxies = cfg.TrustedProxies
 	box, err := secrets.NewBox(cfg.SecretKey)
 	if err != nil {
 		return err

@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -25,6 +26,10 @@ type Config struct {
 	// AllowPrivateTargets lets providers whose address a user types (a dyndns2 server, a custom
 	// URL) reach private networks (KRONDNS_ALLOW_PRIVATE_TARGETS=true). Off by default.
 	AllowPrivateTargets bool
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For / X-Real-IP headers are believed
+	// (KRONDNS_TRUSTED_PROXIES, comma-separated addresses or CIDRs). Empty by default, so the
+	// headers are ignored and the address of the TCP peer is used.
+	TrustedProxies []netip.Prefix
 	// ReleasesAPI overrides where the latest release is looked up (KRONDNS_RELEASES_API).
 	ReleasesAPI string
 }
@@ -47,6 +52,11 @@ func Load() (Config, error) {
 			return c, fmt.Errorf("UPDATER_URL must be an http(s) URL, e.g. http://updater:8081")
 		}
 	}
+	proxies, err := ParseProxies(os.Getenv("KRONDNS_TRUSTED_PROXIES"))
+	if err != nil {
+		return c, fmt.Errorf("KRONDNS_TRUSTED_PROXIES: %w", err)
+	}
+	c.TrustedProxies = proxies
 	c.DetectInterval = 60 * time.Second
 	if v := os.Getenv("KRONDNS_DETECT_INTERVAL"); v != "" {
 		d, err := time.ParseDuration(v)
@@ -66,4 +76,26 @@ func getenv(k, def string) string {
 		return v
 	}
 	return def
+}
+
+// ParseProxies reads a comma-separated list of addresses and CIDR ranges ("10.0.0.0/8, 172.18.0.2").
+func ParseProxies(list string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range strings.Split(list, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an address or a CIDR range", part)
+		}
+		a = a.Unmap()
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return out, nil
 }
