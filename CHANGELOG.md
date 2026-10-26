@@ -13,6 +13,7 @@ webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily ba
 pagination and bulk actions.
 
 ### Added
+- The first-steps card on the dashboard can be closed (and shown again); the choice is remembered in the browser per account.
 - Edit a credential: rename it or change its details; secrets stay as stored unless a new one is typed, changed details are checked again, and the audit log records which fields changed (never the values). The provider cannot be changed.
 - Wildcard hosts: `*.example.com` can be added as a host and keeps a wildcard record current (DuckDNS refuses it, since every name under a DuckDNS name already resolves).
 - Each host shows who added it, with their profile picture.

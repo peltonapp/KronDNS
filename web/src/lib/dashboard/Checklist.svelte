@@ -1,9 +1,12 @@
 <script lang="ts">
 	// The first-steps card: credential, host, first update. It disappears once everything
 	// is done; if the last step completes while you watch, it says so for a moment first.
+	// It can also be closed, and that is remembered in this browser for this account.
+	import { page } from '$app/state';
 	import Button from '#lib/Button.svelte';
 	import Card from '#lib/Card.svelte';
 	import IconCheck from '@tabler/icons-svelte/icons/check';
+	import IconX from '@tabler/icons-svelte/icons/x';
 
 	let { credentials, hosts, recordsOk }: { credentials: number; hosts: number; recordsOk: number } = $props();
 
@@ -15,6 +18,25 @@
 	const doneCount = $derived(steps.filter((x) => x.done).length);
 	const allDone = $derived(doneCount === steps.length);
 	const firstOpen = $derived(steps.findIndex((x) => !x.done));
+
+	const key = $derived(`krondns.checklist.closed.${page.data.user?.id ?? 0}`);
+	let closed = $state(false);
+	$effect(() => {
+		try {
+			closed = localStorage.getItem(key) === '1';
+		} catch {
+			// private mode: the card simply stays until the page is left
+		}
+	});
+	function setClosed(v: boolean) {
+		closed = v;
+		try {
+			if (v) localStorage.setItem(key, '1');
+			else localStorage.removeItem(key);
+		} catch {
+			// not remembered, still closed for now
+		}
+	}
 
 	let sawIncomplete = $state(false);
 	let celebrate = $state(false);
@@ -28,12 +50,15 @@
 	});
 </script>
 
-{#if !allDone || celebrate}
+{#if closed && !allDone}
+	<p class="reopen"><button type="button" onclick={() => setClosed(false)}>Show the setup steps again</button></p>
+{:else if !allDone || celebrate}
 	<Card>
 		<div class="chk">
 			<div class="chk-head">
 				<h2>{allDone ? "You're all set" : "Let's get your first domain online"}</h2>
 				<span class="count">{doneCount} of {steps.length}</span>
+				<button type="button" class="x" aria-label="Close the setup steps" title="Close" onclick={() => setClosed(true)}><IconX size={18} /></button>
 			</div>
 			<div class="prog" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax={steps.length} aria-valuenow={doneCount}>
 				<span style="width: {(doneCount / steps.length) * 100}%"></span>
@@ -75,6 +100,41 @@
 	}
 	.chk-head h2 {
 		margin: 0;
+	}
+	.chk-head .count {
+		margin-left: auto;
+	}
+	.x {
+		display: grid;
+		place-items: center;
+		align-self: center;
+		padding: 0.3rem;
+		border: 0;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.x:hover {
+		background: var(--secondary);
+		color: var(--text);
+	}
+	.reopen {
+		margin: 0;
+		font-size: 0.85rem;
+	}
+	.reopen button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		cursor: pointer;
+		font: inherit;
+	}
+	.reopen button:hover {
+		color: var(--text);
 	}
 	.count {
 		color: var(--muted);
