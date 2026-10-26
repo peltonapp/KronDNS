@@ -37,7 +37,7 @@ func init() {
 			{Key: "server", Label: "Update address", Placeholder: "https://dynupdate.no-ip.com/nic/update"},
 			{Key: "username", Label: "Username"},
 			{Key: "password", Label: "Password or update key", Secret: true},
-			{Key: "domain", Label: "Domain the names are under", Optional: true, Placeholder: "example.com"},
+			{Key: "domain", Label: "Domains the names are under, separated by commas", Optional: true, Placeholder: "example.com, example.co.uk"},
 		},
 		Help: &Help{Text: "For any service that speaks the dyndns2 protocol that routers use: No-IP (https://dynupdate.no-ip.com/nic/update), Dynu (https://api.dynu.com/nic/update), DynDNS (https://members.dyndns.org/nic/update), FreeDNS (https://freedns.afraid.org/nic/update), Hurricane Electric (https://dyn.dns.he.net/nic/update) and many more. Use an https address, and the host name you created at the service as the host. The service decides what the username and password are, often an update key it shows you."},
 		RPS:  0.5,
@@ -124,5 +124,5 @@ func scrub(err error) string {
 func (c *customURL) Verify(context.Context) error { return nil }
 
 func (c *customURL) ResolveZone(_ context.Context, fqdn string) (string, error) {
-	return guessZone("", fqdn)
+	return guessZone(nil, fqdn)
 }

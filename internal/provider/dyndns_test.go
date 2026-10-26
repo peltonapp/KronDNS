@@ -183,3 +183,77 @@ func TestEveryKindHasFieldsAndTheTokenLinkIsWellFormed(t *testing.T) {
 }
 
 func urlDecode(s string) (string, error) { return url.QueryUnescape(s) }
+
+func TestSplitDomains(t *testing.T) {
+	got, err := splitDomains(" Example.com, example.org. ;example.com\tfoo.example.net ,,")
+	if err != nil || strings.Join(got, "|") != "example.com|example.org|foo.example.net" {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if got, err := splitDomains("  "); err != nil || len(got) != 0 {
+		t.Fatalf("blank is an empty list: %v, %v", got, err)
+	}
+	for _, bad := range []string{"example", "exa mple.com,-bad.com", "https://example.com", "a..b.com"} {
+		if _, err := splitDomains(bad); err == nil {
+			t.Errorf("%q should be refused", bad)
+		}
+	}
+	if d, ok := pickDomain([]string{"example.com", "dyn.example.com"}, "a.dyn.example.com"); !ok || d != "dyn.example.com" {
+		t.Fatalf("the longest matching domain wins: %q", d)
+	}
+	if _, ok := pickDomain([]string{"example.com"}, "notexample.com"); ok {
+		t.Fatal("a name that merely ends the same way is not inside the domain")
+	}
+}
+
+func TestNamecheapSeveralDomains(t *testing.T) {
+	var q map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q = map[string]string{}
+		for k := range r.URL.Query() {
+			q[k] = r.URL.Query().Get(k)
+		}
+		w.Write([]byte(`<interface-response><ErrCount>0</ErrCount></interface-response>`))
+	}))
+	defer srv.Close()
+	old := NamecheapBase
+	NamecheapBase = srv.URL
+	defer func() { NamecheapBase = old }()
+
+	up, err := New("namecheap", creds(map[string]string{"domain": "example.com, example.org", "password": "pw"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := up.Update(ctx, Record{Name: "home.example.org", Type: "A"}, "203.0.113.7"); err != nil || q["domain"] != "example.org" || q["host"] != "home" {
+		t.Fatalf("the second domain must be used for its names: %v %v", err, q)
+	}
+	if err := up.Update(ctx, Record{Name: "example.com", Type: "A"}, "203.0.113.7"); err != nil || q["domain"] != "example.com" || q["host"] != "@" {
+		t.Fatalf("%v %v", err, q)
+	}
+	if z, err := up.(ZoneResolver).ResolveZone(ctx, "x.example.org"); err != nil || z != "example.org" {
+		t.Fatalf("zone = %q %v", z, err)
+	}
+	q = nil
+	err = up.Update(ctx, Record{Name: "home.example.net", Type: "A"}, "203.0.113.7")
+	if err == nil || q != nil || !strings.Contains(err.Error(), "example.com, example.org") {
+		t.Fatalf("a name outside every listed domain is refused locally, naming the list: %v", err)
+	}
+	if _, err := New("namecheap", creds(map[string]string{"domain": "example.com, nope", "password": "pw"})); err == nil {
+		t.Fatal("a bad entry in the list must be refused when the credential is saved")
+	}
+}
+
+func TestDyndns2SeveralDomains(t *testing.T) {
+	up, err := New("dyndns2", creds(map[string]string{"server": "https://dynupdate.example/nic/update", "username": "u", "password": "p", "domain": "example.com, example.co.uk"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for fqdn, want := range map[string]string{"home.example.co.uk": "example.co.uk", "a.b.example.com": "example.com", "x.other.org": "other.org"} {
+		if z, err := up.(ZoneResolver).ResolveZone(context.Background(), fqdn); err != nil || z != want {
+			t.Errorf("%s: zone = %q %v, want %q", fqdn, z, err, want)
+		}
+	}
+	if _, err := New("dyndns2", creds(map[string]string{"server": "https://dynupdate.example/nic/update", "username": "u", "password": "p", "domain": "example.com, bad"})); err == nil {
+		t.Fatal("a bad entry in the list must be refused")
+	}
+}

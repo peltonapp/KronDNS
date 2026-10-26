@@ -13,6 +13,7 @@ webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily ba
 pagination and bulk actions.
 
 ### Added
+- A credential's domain field takes several domains separated by commas (Namecheap, and dyndns2 services): each name uses the longest listed domain it lies in, and a bad entry is refused when the credential is saved. Namecheap passwords are per domain, so list several only when they share one.
 - Providers: DigitalOcean, Gandi, deSEC, Porkbun, DuckDNS, any dyndns2 service and a custom URL.
 - Share hosts with other accounts as viewer or editor; shared hosts show up in the list, dashboard, activity and alerts.
 - Audit log: who did what and when, with search, CSV export, a history per host and retention.

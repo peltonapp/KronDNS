@@ -21,24 +21,32 @@ func init() {
 		ID:    "namecheap",
 		Label: "Namecheap",
 		Fields: []Field{
-			{Key: "domain", Label: "Domain (e.g. example.com)"},
+			{Key: "domain", Label: "Domains, separated by commas", Placeholder: "example.com, example.org"},
 			{Key: "password", Label: "Dynamic DNS password", Secret: true},
 		},
-		Help: &Help{Text: "In Namecheap, open the domain, Advanced DNS, turn on Dynamic DNS and copy its password. Each domain has its own password, so add one credential per domain. The host (A record) must already exist there. Only IPv4 (A records) is supported."},
+		Help: &Help{Text: "In Namecheap, open the domain, Advanced DNS, turn on Dynamic DNS and copy its password. Namecheap gives every domain its own password: list several domains here only if they all use the same one, otherwise add one credential per domain. The host (A record) must already exist there. Only IPv4 (A records) is supported."},
 		RPS:  1,
 	}, func(creds json.RawMessage) (Updater, error) {
 		var c struct{ Domain, Password string }
 		if err := json.Unmarshal(creds, &c); err != nil || strings.TrimSpace(c.Domain) == "" || c.Password == "" {
 			return nil, errors.New("namecheap: domain and password are required")
 		}
-		return &namecheap{domain: strings.ToLower(strings.TrimSpace(c.Domain)), pass: c.Password, base: NamecheapBase,
+		domains, err := splitDomains(c.Domain)
+		if err != nil || len(domains) == 0 {
+			if err == nil {
+				err = errors.New("enter at least one domain")
+			}
+			return nil, fmt.Errorf("namecheap: domains: %w", err)
+		}
+		return &namecheap{domains: domains, pass: c.Password, base: NamecheapBase,
 			http: &http.Client{Timeout: 15 * time.Second}}, nil
 	})
 }
 
 type namecheap struct {
-	domain, pass, base string
-	http               *http.Client
+	domains    []string // the domains this credential covers
+	pass, base string
+	http       *http.Client
 }
 
 type ncResponse struct {
@@ -47,8 +55,8 @@ type ncResponse struct {
 	IP       string `xml:"IP"`
 }
 
-func (n *namecheap) call(ctx context.Context, host, ip string) (ncResponse, error) {
-	q := url.Values{"host": {host}, "domain": {n.domain}, "password": {n.pass}}
+func (n *namecheap) call(ctx context.Context, host, domain, ip string) (ncResponse, error) {
+	q := url.Values{"host": {host}, "domain": {domain}, "password": {n.pass}}
 	if ip != "" {
 		q.Set("ip", ip)
 	}
@@ -73,27 +81,29 @@ func (n *namecheap) call(ctx context.Context, host, ip string) (ncResponse, erro
 	return out, nil
 }
 
-// hostPart is the name inside the domain: "@" for the domain itself.
-func (n *namecheap) hostPart(fqdn string) (string, error) {
+// hostPart splits a full name into the listed domain it lies in and the name inside it ("@" for
+// the domain itself).
+func (n *namecheap) hostPart(fqdn string) (host, domain string, err error) {
 	fqdn = strings.ToLower(strings.TrimSuffix(fqdn, "."))
-	switch {
-	case fqdn == n.domain:
-		return "@", nil
-	case strings.HasSuffix(fqdn, "."+n.domain):
-		return strings.TrimSuffix(fqdn, "."+n.domain), nil
+	domain, ok := pickDomain(n.domains, fqdn)
+	if !ok {
+		return "", "", &Error{Err: fmt.Errorf("namecheap: %s is not inside %s, the domains of this credential", fqdn, strings.Join(n.domains, ", "))}
 	}
-	return "", &Error{Err: fmt.Errorf("namecheap: %s is not inside %s, the domain of this credential", fqdn, n.domain)}
+	if fqdn == domain {
+		return "@", domain, nil
+	}
+	return strings.TrimSuffix(fqdn, "."+domain), domain, nil
 }
 
 func (n *namecheap) Update(ctx context.Context, rec Record, value string) error {
 	if rec.Type != "A" {
 		return &Error{Err: errors.New("namecheap: dynamic DNS only updates A records (IPv4)")}
 	}
-	host, err := n.hostPart(rec.Name)
+	host, domain, err := n.hostPart(rec.Name)
 	if err != nil {
 		return err
 	}
-	out, err := n.call(ctx, host, value)
+	out, err := n.call(ctx, host, domain, value)
 	if err != nil {
 		return err
 	}
@@ -114,9 +124,8 @@ func (n *namecheap) Update(ctx context.Context, rec Record, value string) error 
 func (n *namecheap) Verify(context.Context) error { return nil }
 
 func (n *namecheap) ResolveZone(_ context.Context, fqdn string) (string, error) {
-	fqdn = strings.ToLower(strings.TrimSuffix(fqdn, "."))
-	if fqdn == n.domain || strings.HasSuffix(fqdn, "."+n.domain) {
-		return n.domain, nil
+	if d, ok := pickDomain(n.domains, fqdn); ok {
+		return d, nil
 	}
-	return "", fmt.Errorf("%s is not inside %s, the domain of this credential", fqdn, n.domain)
+	return "", fmt.Errorf("%s is not inside %s, the domains of this credential", strings.ToLower(strings.TrimSuffix(fqdn, ".")), strings.Join(n.domains, ", "))
 }

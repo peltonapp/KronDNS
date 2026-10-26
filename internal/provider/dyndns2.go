@@ -35,8 +35,9 @@ func init() {
 // myip in the query, a one-line answer). It knows no zones, so the zone is whatever the
 // credential's user name is, when that is a domain, and otherwise the last two labels.
 type dyndns2 struct {
-	name, base, user, pass, zone string
-	http                         *http.Client
+	name, base, user, pass string
+	zones                  []string // the domains the names are under, when the credential says so
+	http                   *http.Client
 }
 
 func newDyndns2(name, base string, creds json.RawMessage, hc *http.Client) (*dyndns2, error) {
@@ -47,11 +48,15 @@ func newDyndns2(name, base string, creds json.RawMessage, hc *http.Client) (*dyn
 	if hc == nil || hc == http.DefaultClient {
 		hc = &http.Client{Timeout: 15 * time.Second}
 	}
-	zone := strings.TrimSpace(c.Domain)
-	if zone == "" {
-		zone = strings.TrimSpace(c.Username)
+	zones, err := splitDomains(c.Domain)
+	if err != nil {
+		return nil, fmt.Errorf("%s: domains: %w", name, err)
 	}
-	return &dyndns2{name: name, base: base, user: strings.TrimSpace(c.Username), pass: c.Password, zone: zone, http: hc}, nil
+	if len(zones) == 0 {
+		// Strato and some others use the domain as the user name.
+		zones, _ = splitDomains(c.Username)
+	}
+	return &dyndns2{name: name, base: base, user: strings.TrimSpace(c.Username), pass: c.Password, zones: zones, http: hc}, nil
 }
 
 func (d *dyndns2) call(ctx context.Context, hostname, ip string) (string, error) {
@@ -137,15 +142,14 @@ func (d *dyndns2) Verify(ctx context.Context) error {
 }
 
 func (d *dyndns2) ResolveZone(_ context.Context, fqdn string) (string, error) {
-	return guessZone(d.zone, fqdn)
+	return guessZone(d.zones, fqdn)
 }
 
-// guessZone is the configured domain when fqdn belongs to it, else the last two labels.
-func guessZone(configured, fqdn string) (string, error) {
+// guessZone is the longest configured domain fqdn belongs to, else the last two labels.
+func guessZone(configured []string, fqdn string) (string, error) {
 	fqdn = strings.ToLower(strings.TrimSuffix(fqdn, "."))
-	conf := strings.ToLower(strings.TrimSpace(configured))
-	if conf != "" && (fqdn == conf || strings.HasSuffix(fqdn, "."+conf)) {
-		return conf, nil
+	if d, ok := pickDomain(configured, fqdn); ok {
+		return d, nil
 	}
 	parts := strings.Split(fqdn, ".")
 	if len(parts) < 2 {
