@@ -13,6 +13,7 @@ webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily ba
 pagination and bulk actions.
 
 ### Added
+- Provider: IONOS (DNS API for domains at IONOS, with an API key from the IONOS developer portal). Written from the API documentation and a community client; not yet run against a live IONOS account.
 - Sign-in protection: failures are counted per address, per address and account, and per account across every address. An account that is being guessed at is checked at a growing pace (never locked, so nobody can lock the owner out), repeated failures show up in the audit log as a block, and the failure counters no longer grow without bound.
 - Optional sign-in check (Settings → Instance): a proof-of-work puzzle solved in the browser, with no third party, asked on every sign-in or only after failed attempts. Off by default. Puzzles are single-use, expire after ten minutes and get larger while an address or account is being hammered.
 - Settings → Instance shows how this page reached KronDNS and whether the reverse proxy's forwarded address is being trusted.

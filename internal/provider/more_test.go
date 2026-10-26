@@ -428,3 +428,115 @@ func TestOptionalFieldsAreMarked(t *testing.T) {
 		}
 	}
 }
+
+func TestIonos(t *testing.T) {
+	zones := []map[string]string{{"id": "z-sub", "name": "sub.example.com", "type": "NATIVE"}, {"id": "z1", "name": "example.com", "type": "NATIVE"}}
+	var records []map[string]any
+	var keys []string
+	m := newMock(t, func(w http.ResponseWriter, r *http.Request, body string) {
+		keys = append(keys, r.Header.Get("X-API-Key"))
+		switch {
+		case r.URL.Path == "/zones":
+			json200(w, zones)
+		case r.Method == "GET" && r.URL.Path == "/zones/z1":
+			json200(w, map[string]any{"id": "z1", "name": "example.com", "records": records})
+		case r.Method == "PUT" || r.Method == "POST":
+			w.WriteHeader(200)
+		default:
+			w.WriteHeader(404)
+		}
+	})
+	old := IonosBase
+	IonosBase = m.srv.URL
+	defer func() { IonosBase = old }()
+	u, err := New("ionos", json.RawMessage(`{"apiKey":"pre.secret"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Verify(tctx); err != nil {
+		t.Fatal(err)
+	}
+	if z, err := u.(ZoneResolver).ResolveZone(tctx, "home.sub.example.com"); err != nil || z != "sub.example.com" {
+		t.Fatalf("zone = %q %v", z, err)
+	}
+	if _, err := u.(ZoneResolver).ResolveZone(tctx, "x.other.org"); err == nil {
+		t.Fatal("a name outside the account was resolved")
+	}
+
+	// no record yet: created, with the full name and the shortest TTL IONOS accepts
+	m.calls, m.bodies = nil, nil
+	if err := u.Update(tctx, mkrec("home.example.com", "example.com", "A", 30), "203.0.113.5"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.joined(), "GET /zones/z1?recordName=home.example.com&recordType=A") || !strings.Contains(m.joined(), "POST /zones/z1/records") {
+		t.Fatalf("calls:\n%s", m.joined())
+	}
+	last := m.bodies[len(m.bodies)-1]
+	if !strings.Contains(last, `"name":"home.example.com"`) || !strings.Contains(last, `"content":"203.0.113.5"`) || !strings.Contains(last, `"ttl":60`) || !strings.HasPrefix(last, "[") {
+		t.Fatalf("create body = %s", last)
+	}
+	for _, k := range keys {
+		if k != "pre.secret" {
+			t.Fatalf("api key header = %q", k)
+		}
+	}
+
+	// the record exists and is right: nothing is written
+	records = []map[string]any{{"id": "r1", "name": "home.example.com", "type": "A", "content": "203.0.113.5", "ttl": 60, "disabled": false}}
+	m.calls = nil
+	if err := u.Update(tctx, mkrec("home.example.com", "example.com", "A", 60), "203.0.113.5"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(m.joined(), "PUT") || strings.Contains(m.joined(), "POST") {
+		t.Fatalf("an up-to-date record was written:\n%s", m.joined())
+	}
+
+	// another address: that record is rewritten in place, and a disabled one is switched on again
+	m.calls = nil
+	if err := u.Update(tctx, mkrec("home.example.com", "example.com", "A", 60), "203.0.113.9"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.joined(), "PUT /zones/z1/records/r1") {
+		t.Fatalf("calls:\n%s", m.joined())
+	}
+	records[0]["disabled"] = true
+	m.calls = nil
+	if err := u.Update(tctx, mkrec("home.example.com", "example.com", "A", 60), "203.0.113.5"); err != nil || !strings.Contains(m.joined(), "PUT") {
+		t.Fatalf("a disabled record was left off: %v\n%s", err, m.joined())
+	}
+
+	// a record of another name that the filter let through is never rewritten
+	records = []map[string]any{{"id": "r2", "name": "nas.example.com", "type": "A", "content": "1.1.1.1", "ttl": 60}}
+	m.calls = nil
+	u.Update(tctx, mkrec("home.example.com", "example.com", "A", 60), "203.0.113.5")
+	if strings.Contains(m.joined(), "PUT") {
+		t.Fatalf("another record was changed:\n%s", m.joined())
+	}
+
+	if _, err := New("ionos", json.RawMessage(`{"apiKey":"nodot"}`)); err == nil {
+		t.Fatal("a key without a dot was accepted")
+	}
+	if _, err := New("ionos", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("an empty key was accepted")
+	}
+}
+
+func TestIonosErrors(t *testing.T) {
+	status := 401
+	m := newMock(t, func(w http.ResponseWriter, r *http.Request, body string) {
+		w.WriteHeader(status)
+		w.Write([]byte(`{"message":"invalid key"}`))
+	})
+	old := IonosBase
+	IonosBase = m.srv.URL
+	defer func() { IonosBase = old }()
+	u, _ := New("ionos", json.RawMessage(`{"apiKey":"pre.secret"}`))
+	err := u.Verify(tctx)
+	if err == nil || retryable(err) || !strings.Contains(err.Error(), "invalid key") {
+		t.Fatalf("401 = %v retry=%v", err, retryable(err))
+	}
+	status = 503
+	if err := u.Verify(tctx); err == nil || !retryable(err) {
+		t.Fatalf("503 = %v", err)
+	}
+}
