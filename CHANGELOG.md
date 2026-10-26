@@ -33,6 +33,7 @@ pagination and bulk actions.
 - Command line: `krondns users|hosts|credentials|backup` (list, create, delete, sync, token, reset-password, create/restore backups), usable while the server runs.
 
 ### Fixed
+- The trigger webhook no longer sends every record to the provider on every call. Records that already show the host's current address are left alone, so a router calling it every minute costs the provider nothing; records that failed or are out of date are still retried. "Update now" still re-sends everything.
 - Namecheap: the answer was refused as "unreadable answer (HTTP 200)". Namecheap's XML declares `encoding="utf-16"` on UTF-8 text, which Go's parser rejects; the declaration is now corrected before parsing (the same workaround CronDNS uses), and a real UTF-16 answer is converted.
 - The credential dialog tells browsers and password managers not to fill its fields (they are keys for a DNS provider, not a sign-in for KronDNS).
 - Dropdowns: scrolling the list (wheel, touch or the arrow keys) used to close it, so long lists could not be scrolled. Type-to-select now works while the list is closed or open, repeats of a letter step through the matches, a space inside a typed word no longer picks the row, Home/End/PageUp/PageDown work, and the mouse no longer steals the keyboard's highlight.

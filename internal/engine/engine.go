@@ -157,10 +157,12 @@ func (e *Engine) ReportIP(ctx context.Context, hostID int64, ip netip.Addr, sour
 	return true, nil
 }
 
-// ForceSync re-queues every enabled record of a host with the host's current
-// address, even though nothing changed. Adapters are idempotent, so records that
-// are already correct cost one read and no write. It returns how many were queued.
-func (e *Engine) ForceSync(ctx context.Context, hostID int64) (int, error) {
+// SyncHost queues the enabled records of a host that do not show the host's current address.
+// A record counts as current when its last applied value is that address and it is not in an
+// error state, so a webhook that reports an unchanged address costs the provider nothing. With
+// force every record is queued anyway (the "Update now" button); adapters are idempotent, so
+// those already correct cost one read and no write. It returns how many were queued.
+func (e *Engine) SyncHost(ctx context.Context, hostID int64, force bool) (int, error) {
 	tx, err := e.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -181,6 +183,9 @@ func (e *Engine) ForceSync(ctx context.Context, hostID int64) (int, error) {
 			return 0, err
 		}
 		for _, r := range recs {
+			if !force && r.Status == "ok" && r.AppliedValue.String == t.ip {
+				continue
+			}
 			if err := q.UpsertJob(ctx, db.UpsertJobParams{RecordID: r.ID, Desired: t.ip, RunAfter: e.stamp(e.now())}); err != nil {
 				return 0, err
 			}

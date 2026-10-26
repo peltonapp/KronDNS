@@ -223,3 +223,42 @@ func TestExpiredLeaseIsReclaimed(t *testing.T) {
 		t.Fatalf("expired lease was not reclaimed: %v", v.fake.calls)
 	}
 }
+
+func TestSyncHostOnlyQueuesRecordsThatAreOutOfDate(t *testing.T) {
+	v := setup(t)
+	ctx := context.Background()
+	sync := func(force bool) int {
+		t.Helper()
+		n, err := v.e.SyncHost(ctx, v.host.ID, force)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.drain(t)
+		return n
+	}
+	if n := sync(false); n != 0 {
+		t.Fatalf("a host with no address queued %d", n)
+	}
+	v.report(t, "203.0.113.5")
+	v.drain(t)
+	if len(v.fake.calls) != 1 {
+		t.Fatalf("calls = %v", v.fake.calls)
+	}
+	if n := sync(false); n != 0 || len(v.fake.calls) != 1 {
+		t.Fatalf("an up-to-date record was queued again: %d %v", n, v.fake.calls)
+	}
+	// A record whose last update failed is not current: it is retried.
+	v.e.Q.SetRecordStatus(ctx, db.SetRecordStatusParams{Status: "error", ID: v.rec.ID})
+	if n := sync(false); n != 1 || len(v.fake.calls) != 2 {
+		t.Fatalf("a failed record was not retried: %d %v", n, v.fake.calls)
+	}
+	// So is one that holds another value, e.g. a record added after the address was known.
+	v.e.Q.SetRecordApplied(ctx, db.SetRecordAppliedParams{AppliedValue: sql.NullString{String: "198.51.100.1", Valid: true}, ID: v.rec.ID})
+	if n := sync(false); n != 1 || len(v.fake.calls) != 3 {
+		t.Fatalf("a stale record was not updated: %d %v", n, v.fake.calls)
+	}
+	// Forcing sends everything, current or not.
+	if n := sync(true); n != 1 || len(v.fake.calls) != 4 {
+		t.Fatalf("force did not re-send: %d %v", n, v.fake.calls)
+	}
+}

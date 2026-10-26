@@ -4,6 +4,7 @@
 	import Button from '#lib/Button.svelte';
 	import Card from '#lib/Card.svelte';
 	import Check from '#lib/Check.svelte';
+	import Spinner from '#lib/Spinner.svelte';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
 	import IconUsers from '@tabler/icons-svelte/icons/users';
 	import IconHistory from '@tabler/icons-svelte/icons/history';
@@ -33,6 +34,7 @@
 		me,
 		selected,
 		busy,
+		updating = false,
 		oncheck,
 		onupdate,
 		ondelete,
@@ -45,6 +47,8 @@
 		me: number;
 		selected: boolean;
 		busy: boolean;
+		/** This host is being updated right now. */
+		updating?: boolean;
 		oncheck: (shift: boolean) => void;
 		onupdate: () => void;
 		ondelete: () => void;
@@ -73,7 +77,7 @@
 					<IconUsers size={20} />{#if h.shared}<span class="n">{h.shared}</span>{/if}
 				</button>
 				<button class="icon" aria-label="History of {h.name}" title="History" onclick={onhistory}><IconHistory size={20} /></button>
-				{#if canEdit}<button class="icon" aria-label="Update {h.name} now" title="Update now" disabled={busy} onclick={onupdate}><IconRefresh size={20} /></button>{/if}
+				{#if canEdit}<button class="icon" aria-label="Update {h.name} now" title="Update now" disabled={busy} aria-busy={updating || undefined} onclick={onupdate}>{#if updating}<Spinner size="1.25rem" />{:else}<IconRefresh size={20} />{/if}</button>{/if}
 				{#if h.role === 'owner'}<button class="icon" aria-label="Delete {h.name}" onclick={ondelete}><IconTrash size={20} /></button>{/if}
 			</div>
 		</div>

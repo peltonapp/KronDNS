@@ -30,9 +30,10 @@
 		width: 1.2rem;
 		height: 1.2rem;
 		margin: 0;
-		border: 2px solid var(--lip);
+		/* --lip is a shadow colour, nearly the page colour in dark mode: use the text colour, softened. */
+		border: 2px solid color-mix(in srgb, var(--text) 45%, var(--bg));
 		border-radius: 0.35rem;
-		background: var(--bg);
+		background: var(--card);
 		cursor: pointer;
 		display: inline-grid;
 		place-content: center;

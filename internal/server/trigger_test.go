@@ -32,7 +32,7 @@ func (v *dnsEnv) trigger(token, query string) *httptest.ResponseRecorder {
 	return rec
 }
 
-func TestTriggerForcesAResyncOfUnchangedHosts(t *testing.T) {
+func TestTriggerLeavesRecordsAloneWhenTheAddressIsUnchanged(t *testing.T) {
 	v := newDNSEnv(t)
 	_, hostToken := v.createStack(t)
 	push := httptest.NewRequest("POST", "/hook?ip=203.0.113.5", nil)
@@ -54,12 +54,12 @@ func TestTriggerForcesAResyncOfUnchangedHosts(t *testing.T) {
 		Unknown []string
 	}
 	decodeInto(t, rec, &out)
-	if len(out.Hosts) != 1 || out.Hosts[0].Name != "home" || out.Hosts[0].Records != 1 || out.Hosts[0].IPv4 != "203.0.113.5" {
+	if len(out.Hosts) != 1 || out.Hosts[0].Name != "home" || out.Hosts[0].Records != 0 || out.Hosts[0].IPv4 != "203.0.113.5" {
 		t.Fatalf("response = %+v", out)
 	}
 	v.eng.Drain(context.Background())
-	if len(*v.calls) != 2 {
-		t.Fatalf("the unchanged address was not re-applied: %v", *v.calls)
+	if len(*v.calls) != 1 {
+		t.Fatalf("the unchanged address was sent to the provider again: %v", *v.calls)
 	}
 }
 

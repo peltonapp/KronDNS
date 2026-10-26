@@ -64,6 +64,9 @@
 	// --- update now / recheck IP -------------------------------------------
 	let act = $state<{ text: string; tone: 'ok' | 'err' }>({ text: '', tone: 'ok' });
 	let acting = $state(false);
+	// What the running action is about: the ids it was started for, or null for every host (or none).
+	let actingIds = $state<number[] | null>(null);
+	let actingWhat = $state('');
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 	const MAX_BULK = 5000; // what the server takes in one request
@@ -73,7 +76,9 @@
 			return;
 		}
 		acting = true;
-		act = { text: '', tone: 'ok' };
+		actingIds = ids ?? null;
+		actingWhat = 'update';
+		act = { text: ids ? `Updating ${plural(ids.length, 'host')}…` : 'Updating all hosts…', tone: 'ok' };
 		try {
 			const r = await api<{
 				hosts: { recordsQueued: number }[];
@@ -95,7 +100,9 @@
 
 	async function recheckIP() {
 		acting = true;
-		act = { text: '', tone: 'ok' };
+		actingIds = [];
+		actingWhat = 'recheck';
+		act = { text: 'Looking up your public address…', tone: 'ok' };
 		try {
 			const r = await api<{ ipv4: string; ipv6: string; hosts: number }>('/api/ip/recheck', { method: 'POST' });
 			const ips = [r.ipv4 && `IPv4 ${r.ipv4}`, r.ipv6 && `IPv6 ${r.ipv6}`].filter(Boolean).join(' · ');
@@ -157,8 +164,8 @@
 			<SortSelect key="hosts" options={SORTS} bind:value={list.sort} />
 		{/if}
 		{#if !list.empty && list.items !== null}
-			<Button variant="secondary" onclick={recheckIP} disabled={acting}><IconRadar size={18} /> Recheck IP</Button>
-			<Button variant="secondary" onclick={() => updateNow()} disabled={acting}><IconRefresh size={18} /> Update all now</Button>
+			<Button variant="secondary" onclick={recheckIP} disabled={acting} loading={acting && actingWhat === 'recheck'}><IconRadar size={18} /> Recheck IP</Button>
+			<Button variant="secondary" onclick={() => updateNow()} disabled={acting} loading={acting && actingWhat === 'update' && actingIds === null}><IconRefresh size={18} /> Update all now</Button>
 		{/if}
 		<Button onclick={() => (addOpen = true)}><IconPlus size={18} /> Add host</Button>
 	</div>
@@ -166,7 +173,7 @@
 <p class="lead">A host is a domain name whose address KronDNS keeps up to date at your DNS provider.</p>
 
 {#if list.error}<p class="err" role="alert">{list.error}</p>{/if}
-{#if !list.empty && list.items !== null}<Status text={act.text} tone={act.tone} />{/if}
+{#if !list.empty && list.items !== null}<Status text={act.text} tone={act.tone} busy={acting} />{/if}
 
 {#if list.items === null}
 	<Loader text="Loading…" />
@@ -185,6 +192,7 @@
 			{me}
 			selected={sel.has(h.id)}
 			busy={acting}
+			updating={acting && actingWhat === 'update' && (actingIds === null || actingIds.includes(h.id))}
 			oncheck={(shift) => list.click(h.id, shift)}
 			onupdate={() => updateNow([h.id])}
 			ondelete={() => removeHost(h)}
@@ -196,7 +204,7 @@
 </div>
 <Pager pg={list.pg} total={list.total} noun="hosts" />
 <BulkBar count={sel.count} noun={sel.count === 1 ? 'host selected' : 'hosts selected'} onclear={() => sel.clear()}>
-	<Button type="button" variant="secondary" onclick={() => updateNow(sel.keys)} disabled={acting}><IconRefresh size={18} /> Update now</Button>
+	<Button type="button" variant="secondary" onclick={() => updateNow(sel.keys)} disabled={acting} loading={acting && actingWhat === 'update' && actingIds !== null}><IconRefresh size={18} /> Update now</Button>
 	<Button type="button" variant="danger" onclick={deleteSelected} disabled={acting}><IconTrash size={18} /> Delete</Button>
 </BulkBar>
 

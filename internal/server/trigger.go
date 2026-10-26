@@ -193,9 +193,10 @@ func (s *Server) handleTrigger(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// syncHosts re-detects the public address (when any target is in auto-detect mode) and
-// force-syncs every target to its provider. The result is what the webhook and the
-// "Update now" button both report.
+// syncHosts re-detects the public address (when any target is in auto-detect mode) and brings
+// every target's records up to date. Records that already show the current address are left
+// alone, unless force is set (the "Update now" button). The webhook and the button both report
+// the result.
 func (s *Server) syncHosts(ctx context.Context, targets []db.Host, force bool) map[string]any {
 	resp := map[string]any{}
 	var detectHosts []db.Host
@@ -216,7 +217,7 @@ func (s *Server) syncHosts(ctx context.Context, targets []db.Host, force bool) m
 	}
 	out := make([]triggeredHost, 0, len(targets))
 	for _, h := range targets {
-		n, _ := s.Engine.ForceSync(ctx, h.ID)
+		n, _ := s.Engine.SyncHost(ctx, h.ID, force)
 		cur, err := s.Q.GetHost(ctx, h.ID) // re-read: detection may have just changed it
 		if err != nil {
 			cur = h

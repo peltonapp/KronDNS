@@ -34,16 +34,25 @@
 	let open = $state(false);
 	let active = $state(-1);
 	let btn: HTMLButtonElement;
-	let pos = $state({ top: 0, left: 0, width: 0, up: false });
+	// Set on opening: the first scroll puts the chosen row in the middle of the list.
+	let centre = false;
+	let pos = $state({ top: 0, bottom: 0, left: 0, width: 0, up: false, max: 256 });
+	const GAP = 6;
+	const EDGE = 8; // never closer than this to the window edge
+	const ROW = 40; // a row, for guessing how tall the list will be before it exists
 
 	const selected = $derived(options.find((o) => !o.action && o.value === value));
 	const enabled = (i: number) => !options[i]?.disabled;
 
+	// Opens towards the side with more room and is only ever as tall as that room, so the last
+	// row can always be reached (the list is fixed, the page cannot be scrolled to it).
 	function place() {
 		const r = btn.getBoundingClientRect();
-		const room = window.innerHeight - r.bottom;
-		const up = room < 220 && r.top > room;
-		pos = { top: up ? r.top : r.bottom, left: r.left, width: r.width, up };
+		const below = window.innerHeight - r.bottom - GAP - EDGE;
+		const above = r.top - GAP - EDGE;
+		const want = Math.min(options.length * ROW + 12, 256);
+		const up = below < Math.min(want, 180) && above > below;
+		pos = { top: r.bottom, bottom: r.top, left: r.left, width: r.width, up, max: Math.max(96, Math.min(256, up ? above : below)) };
 	}
 	function openList() {
 		if (disabled) return;
@@ -51,6 +60,7 @@
 		active = Math.max(0, options.findIndex((o) => !o.action && o.value === value));
 		if (!enabled(active)) active = options.findIndex((_, i) => enabled(i));
 		open = true;
+		centre = true;
 	}
 	function close() {
 		open = false;
@@ -134,18 +144,26 @@
 			const t = e.target as Node;
 			if (!btn.contains(t) && !document.getElementById(`${uid}-list`)?.contains(t)) close();
 		};
-		const reflow = () => close();
-		// The list scrolls itself (wheel, touch, keyboard); only something else moving it closes it.
-		const moved = (e: Event) => {
-			if (!document.getElementById(`${uid}-list`)?.contains(e.target as Node)) close();
+		// The list follows its button while the page or a dialog scrolls or the window changes size
+		// (on a phone the address bar alone resizes it). It closes only when the button is gone.
+		let frame = 0;
+		const follow = (e?: Event) => {
+			if (e && document.getElementById(`${uid}-list`)?.contains(e.target as Node)) return; // the list scrolling itself
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				const r = btn.getBoundingClientRect();
+				if (r.bottom < 0 || r.top > window.innerHeight || !btn.isConnected) close();
+				else place();
+			});
 		};
 		window.addEventListener('pointerdown', away, true);
-		window.addEventListener('resize', reflow);
-		window.addEventListener('scroll', moved, true);
+		window.addEventListener('resize', follow);
+		window.addEventListener('scroll', follow, true);
 		return () => {
+			cancelAnimationFrame(frame);
 			window.removeEventListener('pointerdown', away, true);
-			window.removeEventListener('resize', reflow);
-			window.removeEventListener('scroll', moved, true);
+			window.removeEventListener('resize', follow);
+			window.removeEventListener('scroll', follow, true);
 		};
 	});
 	// Keep the active row visible by moving the list only, never the page or a dialog behind it.
@@ -156,7 +174,13 @@
 		if (!ul || !li) return;
 		const top = li.offsetTop;
 		const bottom = top + li.offsetHeight;
-		if (top < ul.scrollTop) ul.scrollTop = Math.max(0, top - 4);
+		if (centre) {
+			centre = false;
+			ul.scrollTop = Math.max(0, top - (ul.clientHeight - li.offsetHeight) / 2);
+			// A wide list must not run off the right edge of the window.
+			const over = ul.getBoundingClientRect().right - (window.innerWidth - EDGE);
+			if (over > 0) pos.left = Math.max(EDGE, pos.left - over);
+		} else if (top < ul.scrollTop) ul.scrollTop = Math.max(0, top - 4);
 		else if (bottom > ul.scrollTop + ul.clientHeight) ul.scrollTop = bottom - ul.clientHeight + 4;
 	});
 </script>
@@ -185,7 +209,9 @@
 			id="{uid}-list"
 			role="listbox"
 			class="options"
-			style="left:{pos.left}px; min-width:{pos.width}px; {pos.up ? `bottom:${window.innerHeight - pos.top + 6}px` : `top:${pos.top + 6}px`}"
+			class:up={pos.up}
+			style="left:{pos.left}px; min-width:{pos.width}px; max-height:{pos.max}px; {pos.up ? `bottom:${window.innerHeight - pos.bottom + GAP}px` : `top:${pos.top + GAP}px`}"
+			onpointerdown={(e) => e.preventDefault()}
 		>
 			{#each options as o, i}
 				<li
@@ -264,7 +290,6 @@
 		margin: 0;
 		padding: 0.3rem;
 		list-style: none;
-		max-height: 16rem;
 		overflow-y: auto;
 		scrollbar-width: thin;
 		scrollbar-color: var(--lip) transparent;
@@ -275,6 +300,11 @@
 		border-radius: 0.8rem;
 		box-shadow: 0 4px 0 var(--lip);
 		animation: drop 120ms ease-out;
+		transform-origin: top center;
+	}
+	.options.up {
+		transform-origin: bottom center;
+		animation-name: rise;
 	}
 	.options li > span {
 		overflow: hidden;
@@ -311,6 +341,17 @@
 		from {
 			opacity: 0;
 			transform: translateY(-4px);
+		}
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(4px);
+		}
+	}
+	@media (pointer: coarse) {
+		.options li {
+			padding-block: 0.8rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
