@@ -54,6 +54,7 @@
 	}
 	function close() {
 		open = false;
+		typed = ''; // a finished choice does not carry its letters into the next search
 	}
 	function choose(i: number) {
 		const o = options[i];
@@ -71,31 +72,59 @@
 		}
 		active = i;
 	}
+	// Type-ahead: letters typed in quick succession form a prefix; pressing the same letter again
+	// steps through the options that start with it, like a native select.
 	let typed = '';
 	let typedAt = 0;
+	const TYPING = 700;
+	function search(ch: string) {
+		const now = Date.now();
+		typed = now - typedAt > TYPING ? ch : typed + ch;
+		typedAt = now;
+		const cycle = typed.length > 1 && [...typed].every((c) => c === typed[0]);
+		const needle = cycle ? typed[0] : typed;
+		const from = cycle || typed.length === 1 ? active + 1 : Math.max(active, 0);
+		for (let n = 0; n < options.length; n++) {
+			const i = (from + n + options.length) % options.length;
+			if (enabled(i) && options[i].label.toLowerCase().startsWith(needle)) {
+				active = i;
+				return true;
+			}
+		}
+		return false;
+	}
+	const typing = () => Date.now() - typedAt <= TYPING && typed !== '';
+	const lastEnabled = () => options.findLastIndex((_, i) => enabled(i));
 	function onKey(e: KeyboardEvent) {
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const letter = e.key.length === 1 && (e.key !== ' ' || typing());
 		if (!open) {
-			if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+			if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key) && !letter) {
 				e.preventDefault();
 				openList();
+			} else if (letter) {
+				// typing on a closed select opens it on the first match
+				e.preventDefault();
+				openList();
+				search(e.key.toLowerCase());
 			}
+			return;
+		}
+		if (letter) {
+			e.preventDefault();
+			search(e.key.toLowerCase());
 			return;
 		}
 		switch (e.key) {
 			case 'ArrowDown': e.preventDefault(); move(1); break;
 			case 'ArrowUp': e.preventDefault(); move(-1); break;
+			case 'PageDown': e.preventDefault(); active = Math.min(lastEnabled(), active + 6); if (!enabled(active)) move(-1); break;
+			case 'PageUp': e.preventDefault(); active = Math.max(0, active - 6); if (!enabled(active)) move(1); break;
 			case 'Home': e.preventDefault(); active = options.findIndex((_, i) => enabled(i)); break;
+			case 'End': e.preventDefault(); active = lastEnabled(); break;
 			case 'Enter': case ' ': e.preventDefault(); choose(active); break;
 			case 'Escape': e.preventDefault(); e.stopPropagation(); close(); break; // do not close a dialog behind us
 			case 'Tab': close(); break;
-			default:
-				if (e.key.length === 1) {
-					const now = Date.now();
-					typed = now - typedAt > 700 ? e.key.toLowerCase() : typed + e.key.toLowerCase();
-					typedAt = now;
-					const i = options.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(typed));
-					if (i >= 0) active = i;
-				}
 		}
 	}
 
@@ -106,17 +135,29 @@
 			if (!btn.contains(t) && !document.getElementById(`${uid}-list`)?.contains(t)) close();
 		};
 		const reflow = () => close();
+		// The list scrolls itself (wheel, touch, keyboard); only something else moving it closes it.
+		const moved = (e: Event) => {
+			if (!document.getElementById(`${uid}-list`)?.contains(e.target as Node)) close();
+		};
 		window.addEventListener('pointerdown', away, true);
 		window.addEventListener('resize', reflow);
-		window.addEventListener('scroll', reflow, true);
+		window.addEventListener('scroll', moved, true);
 		return () => {
 			window.removeEventListener('pointerdown', away, true);
 			window.removeEventListener('resize', reflow);
-			window.removeEventListener('scroll', reflow, true);
+			window.removeEventListener('scroll', moved, true);
 		};
 	});
+	// Keep the active row visible by moving the list only, never the page or a dialog behind it.
 	$effect(() => {
-		if (open && active >= 0) document.getElementById(`${uid}-o${active}`)?.scrollIntoView({ block: 'nearest' });
+		if (!open || active < 0) return;
+		const ul = document.getElementById(`${uid}-list`);
+		const li = document.getElementById(`${uid}-o${active}`);
+		if (!ul || !li) return;
+		const top = li.offsetTop;
+		const bottom = top + li.offsetHeight;
+		if (top < ul.scrollTop) ul.scrollTop = Math.max(0, top - 4);
+		else if (bottom > ul.scrollTop + ul.clientHeight) ul.scrollTop = bottom - ul.clientHeight + 4;
 	});
 </script>
 
@@ -155,7 +196,7 @@
 					class:active={i === active}
 					class:action={o.action}
 					class:off={o.disabled}
-					onpointerenter={() => !o.disabled && (active = i)}
+					onpointermove={() => !o.disabled && active !== i && (active = i)}
 					onclick={() => choose(i)}
 				>
 					<span>{o.label}</span>
@@ -228,6 +269,7 @@
 		scrollbar-width: thin;
 		scrollbar-color: var(--lip) transparent;
 		scrollbar-gutter: stable;
+		overscroll-behavior: contain;
 		background: var(--card);
 		border: 1px solid var(--border);
 		border-radius: 0.8rem;
