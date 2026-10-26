@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/PageHeader.svelte';
 	import BulkBar from '#lib/BulkBar.svelte';
 	import Check from '#lib/Check.svelte';
 	import SelectHeader from '#lib/SelectHeader.svelte';
@@ -107,18 +108,18 @@
 	const expires = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 </script>
 
-<div class="top">
-	<h1>Users</h1>
-	<div class="btns">
+<PageHeader title="Users" lead="Invite people with a link (copied or emailed), or create accounts yourself. You can always do both.">
+	{#snippet actions()}
+		<Button variant="secondary" onclick={() => (createOpen = true)}><IconUserPlus size={18} /> Create user</Button>
+		<Button onclick={() => (inviteOpen = true)}><IconMail size={18} /> Invite</Button>
+	{/snippet}
+	{#snippet tools()}
 		{#if list.items !== null && !list.empty}
 			<SearchBox bind:value={list.q} placeholder="Search users" label="Search users" hints={HINTS} />
 			<SortSelect key="users" options={SORTS} bind:value={list.sort} />
 		{/if}
-		<Button variant="secondary" onclick={() => (createOpen = true)}><IconUserPlus size={18} /> Create user</Button>
-		<Button onclick={() => (inviteOpen = true)}><IconMail size={18} /> Invite</Button>
-	</div>
-</div>
-<p class="lead">Invite people with a link (copied or emailed), or create accounts yourself. You can always do both.</p>
+	{/snippet}
+</PageHeader>
 
 {#if error || list.error}<p class="err" role="alert">{error || list.error}</p>{/if}
 
@@ -185,19 +186,6 @@
 <InviteModal open={inviteOpen} onclose={() => (inviteOpen = false)} oncreated={load} />
 
 <style>
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	.btns {
-		display: flex;
-		gap: 0.6rem;
-		flex-wrap: wrap;
-	}
-	h1,
 	.invhead {
 		display: flex;
 		align-items: center;
@@ -219,10 +207,6 @@
 	h2 {
 		margin-top: 2rem;
 		font-size: 1.1rem;
-	}
-	.lead {
-		color: var(--muted);
-		margin: 0.5rem 0 1.5rem;
 	}
 	.list {
 		list-style: none;

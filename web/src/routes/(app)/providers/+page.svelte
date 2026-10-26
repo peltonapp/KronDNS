@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/PageHeader.svelte';
 	import Status from '#lib/Status.svelte';
 	import BulkBar from '#lib/BulkBar.svelte';
 	import Check from '#lib/Check.svelte';
@@ -81,17 +82,17 @@
 	}
 </script>
 
-<div class="top">
-	<h1>Credentials</h1>
-	<div class="tools">
+<PageHeader title="Credentials" lead="Access KronDNS uses to change records at your DNS provider. Each is checked when you add it and stored encrypted.">
+	{#snippet actions()}
+		<Button onclick={() => (open = true)}><IconPlus size={18} /> Create credential</Button>
+	{/snippet}
+	{#snippet tools()}
 		{#if list.items !== null && !list.empty}
 			<SearchBox bind:value={list.q} placeholder="Search credentials" label="Search credentials" {hints} />
 			<SortSelect key="credentials" options={SORTS} bind:value={list.sort} />
 		{/if}
-		<Button onclick={() => (open = true)}><IconPlus size={18} /> Create credential</Button>
-	</div>
-</div>
-<p class="lead">Access KronDNS uses to change records at your DNS provider. Each is checked when you add it and stored encrypted.</p>
+	{/snippet}
+</PageHeader>
 
 {#if error || list.error}<p class="err" role="alert">{error || list.error}</p>{/if}
 
@@ -129,29 +130,9 @@
 />
 
 <style>
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	h1 {
-		margin: 0;
-	}
-	.lead {
-		color: var(--muted);
-		margin: 0.5rem 0 1.5rem;
-	}
 	.list {
 		list-style: none;
-		margin: 1.5rem 0 0;
+		margin: 0;
 		padding: 0;
 		display: grid;
 		gap: 0.6rem;

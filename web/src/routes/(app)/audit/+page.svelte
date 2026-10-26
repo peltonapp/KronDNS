@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/PageHeader.svelte';
 	import { goto } from '$app/navigation';
 	import AuditList from '#lib/audit/AuditList.svelte';
 	import Button from '#lib/Button.svelte';
@@ -17,31 +18,13 @@
 
 <svelte:head><title>Audit log · KronDNS</title></svelte:head>
 
-<div class="top">
-	<h1>Audit log</h1>
-	<Button variant="secondary" href={exportUrl()}><IconDownload size={18} /> Export CSV</Button>
-</div>
-<p class="lead">
-	Who did what, and when: sign-ins, account and host changes, sharing, credentials, settings, backups and updates.
-	Entries are only ever added; the oldest are removed after the period set under Settings, Instance. Secrets are never recorded.
-</p>
+<PageHeader
+	title="Audit log"
+	lead="Who did what, and when: sign-ins, account and host changes, sharing, credentials, settings, backups and updates. Entries are only ever added; the oldest are removed after the period set under Settings, Instance. Secrets are never recorded."
+>
+	{#snippet actions()}
+		<Button variant="secondary" href={exportUrl()}><IconDownload size={18} /> Export CSV</Button>
+	{/snippet}
+</PageHeader>
 
 <AuditList bind:this={list} path="/api/audit" storageKey="audit" />
-
-<style>
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	h1 {
-		margin: 0;
-	}
-	.lead {
-		color: var(--muted);
-		margin: 0.5rem 0 1.5rem;
-		max-width: 46rem;
-	}
-</style>

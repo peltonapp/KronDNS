@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/PageHeader.svelte';
 	import Pager from '#lib/Pager.svelte';
 	import { ServerList } from '#lib/serverlist.svelte';
 	import SearchBox from '#lib/SearchBox.svelte';
@@ -156,21 +157,21 @@
 	}
 </script>
 
-<div class="top">
-	<h1>Hosts</h1>
-	<div class="tools">
-		{#if !list.empty && list.items !== null}
-			<SearchBox bind:value={list.q} placeholder="Search hosts" label="Search hosts" hints={HINTS} />
-			<SortSelect key="hosts" options={SORTS} bind:value={list.sort} />
-		{/if}
+<PageHeader title="Hosts" lead="A host is a domain name whose address KronDNS keeps up to date at your DNS provider.">
+	{#snippet actions()}
 		{#if !list.empty && list.items !== null}
 			<Button variant="secondary" onclick={recheckIP} disabled={acting} loading={acting && actingWhat === 'recheck'}><IconRadar size={18} /> Recheck IP</Button>
 			<Button variant="secondary" onclick={() => updateNow()} disabled={acting} loading={acting && actingWhat === 'update' && actingIds === null}><IconRefresh size={18} /> Update all now</Button>
 		{/if}
 		<Button onclick={() => (addOpen = true)}><IconPlus size={18} /> Add host</Button>
-	</div>
-</div>
-<p class="lead">A host is a domain name whose address KronDNS keeps up to date at your DNS provider.</p>
+	{/snippet}
+	{#snippet tools()}
+		{#if !list.empty && list.items !== null}
+			<SearchBox bind:value={list.q} placeholder="Search hosts" label="Search hosts" hints={HINTS} />
+			<SortSelect key="hosts" options={SORTS} bind:value={list.sort} />
+		{/if}
+	{/snippet}
+</PageHeader>
 
 {#if list.error}<p class="err" role="alert">{list.error}</p>{/if}
 {#if !list.empty && list.items !== null}<Status text={act.text} tone={act.tone} busy={acting} />{/if}
@@ -214,26 +215,6 @@
 <ShareModal host={shareHost} me={data.user?.id ?? 0} onclose={() => (shareHost = null)} onchanged={async () => void (await list.load())} />
 
 <style>
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	h1 {
-		margin: 0;
-	}
-	.lead {
-		color: var(--muted);
-		margin: 0.5rem 0 1.5rem;
-	}
 	.hosts {
 		display: grid;
 		gap: 1.25rem;

@@ -103,12 +103,12 @@
 				<Field label="Public URL" error={instErr?.field === 'publicUrl' ? instErr.msg : ''}>
 					<input class="input mono" bind:value={inst.publicUrl} />
 				</Field>
+				<div class="row">
+					<Button type="submit">Save instance</Button>
+					<Status text={instMsg} />
+				</div>
 			</div>
 		</section>
-		<div class="actions">
-			<Button type="submit">Save instance</Button>
-			<Status text={instMsg} />
-		</div>
 	</form>
 
 <section>

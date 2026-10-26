@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/PageHeader.svelte';
 	import { api, ApiError } from '#lib/api';
 	import { confirmDialog } from '#lib/dialog.svelte';
 	import { ago } from '#lib/time';
@@ -87,20 +88,20 @@
 
 <svelte:head><title>Tokens · KronDNS</title></svelte:head>
 
-<div class="top">
-	<h1>Tokens</h1>
-	<div class="tools">
+<PageHeader
+	title="Tokens"
+	lead="A token lets a script or a router ask KronDNS to look up your address again and update your domains, without your password. It can do only that, and you can revoke it at any time."
+>
+	{#snippet actions()}
+		<Button onclick={openCreate}><IconPlus size={18} /> Create token</Button>
+	{/snippet}
+	{#snippet tools()}
 		{#if list.items !== null && !list.empty}
 			<SearchBox bind:value={list.q} placeholder="Search tokens" label="Search tokens" hints={HINTS} />
 			<SortSelect key="tokens" options={SORTS} bind:value={list.sort} />
 		{/if}
-		<Button onclick={openCreate}><IconPlus size={18} /> Create token</Button>
-	</div>
-</div>
-<p class="lead">
-	A token lets a script or a router ask KronDNS to look up your address again and update your domains, without your
-	password. It can do only that, and you can revoke it at any time.
-</p>
+	{/snippet}
+</PageHeader>
 
 {#if list.error}<p class="err" role="alert">{list.error}</p>{/if}
 
@@ -176,14 +177,6 @@
 </Modal>
 
 <style>
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-	h1,
 	h2 {
 		margin: 0;
 	}
@@ -192,11 +185,6 @@
 		margin-bottom: 0.75rem;
 		font-size: 1.1rem;
 	}
-	.lead {
-		color: var(--muted);
-		margin: 0.5rem 0 1.5rem;
-		max-width: 46rem;
-	}
 	.err {
 		color: var(--danger);
 		font-weight: 600;
@@ -204,12 +192,6 @@
 	.nomatch {
 		margin: 0 0 1rem;
 		color: var(--muted);
-	}
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
 	}
 	.inner {
 		display: grid;

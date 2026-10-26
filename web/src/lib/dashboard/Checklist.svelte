@@ -53,7 +53,7 @@
 {#if closed && !allDone}
 	<p class="reopen"><button type="button" onclick={() => setClosed(false)}>Show the setup steps again</button></p>
 {:else if !allDone || celebrate}
-	<Card>
+	<div class="gap"><Card>
 		<div class="chk">
 			<div class="chk-head">
 				<h2>{allDone ? "You're all set" : "Let's get your first domain online"}</h2>
@@ -80,10 +80,13 @@
 				{/each}
 			</ol>
 		</div>
-	</Card>
+	</Card></div>
 {/if}
 
 <style>
+	.gap {
+		margin-bottom: 1rem;
+	}
 	h2 {
 		margin: 0 0 0.25rem;
 		font-size: 1.1rem;
