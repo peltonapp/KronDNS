@@ -167,6 +167,7 @@ Tactile but flat: solid colors, a hard bottom "lip" on buttons and cards that co
 | Gandi | personal access token | LiveDNS `PUT` replaces the record set |
 | deSEC | API token | bulk `PATCH` upserts; TTL is raised to the zone's minimum |
 | Porkbun | API key and secret | looks the record up, then creates or edits; the domain needs API access switched on |
+| IONOS Dynamic DNS | the `updateUrl` IONOS returns when Dynamic DNS is switched on for domains | `GET` on that address with `ipv4=` (A) or `ipv6=` (AAAA) added and any placeholders removed; IONOS sets every domain switched on there to that address, so the record name is not sent. Held to `https://*.api.hosting.ionos.com`. Verify is local only, since calling the address always changes the records. 0.2 requests/s because IONOS answers frequent calls with a rate limit |
 | IONOS | API key (`prefix.secret`) | IONOS DNS API (`api.hosting.ionos.com`, `X-API-Key`), not IONOS Cloud. Finds the zone id, filters records by full name and type, rewrites a record only when its address, TTL or disabled flag differs, otherwise creates it; TTL is at least 60 |
 | Namecheap | domain and its Dynamic DNS password | A records only; Verify is local (no check-only call) |
 | Strato | DynDNS user and password | dyndns2 |

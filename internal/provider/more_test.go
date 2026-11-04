@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -538,5 +539,75 @@ func TestIonosErrors(t *testing.T) {
 	status = 503
 	if err := u.Verify(tctx); err == nil || !retryable(err) {
 		t.Fatalf("503 = %v", err)
+	}
+}
+
+func TestIonosDDNS(t *testing.T) {
+	status := 200
+	var got []string
+	m := newMock(t, func(w http.ResponseWriter, r *http.Request, body string) {
+		got = append(got, r.URL.RawQuery)
+		w.WriteHeader(status)
+	})
+	oldAllowed, oldPriv := ionosDDNSAllowed, AllowPrivateTargets
+	ionosDDNSAllowed, AllowPrivateTargets = func(*url.URL) bool { return true }, true
+	defer func() { ionosDDNSAllowed, AllowPrivateTargets = oldAllowed, oldPriv }()
+	creds := func(u string) json.RawMessage { b, _ := json.Marshal(map[string]string{"updateUrl": u}); return b }
+
+	// the address as pasted from a router still carries its placeholders
+	u, err := New("ionos-ddns", creds(m.srv.URL+"/dns/v1/dyndns?q=TOKEN&ipv4=<ipaddr>&ipv6=<ip6addr>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Verify(tctx); err != nil || len(m.calls) != 0 {
+		t.Fatalf("verify must not call the service: %v %v", err, m.calls)
+	}
+	if err := u.Update(tctx, mkrec("home.example.com", "example.com", "A", 60), "203.0.113.5"); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Update(tctx, mkrec("home.example.com", "example.com", "AAAA", 60), "2001:db8::5"); err != nil {
+		t.Fatal(err)
+	}
+	if got[0] != "ipv4=203.0.113.5&q=TOKEN" || got[1] != "ipv6=2001%3Adb8%3A%3A5&q=TOKEN" {
+		t.Fatalf("queries = %q", got)
+	}
+
+	if z, err := u.(ZoneResolver).ResolveZone(tctx, "home.example.com"); err != nil || z != "example.com" {
+		t.Fatalf("zone = %q %v", z, err)
+	}
+
+	status = 429
+	if err := u.Update(tctx, mkrec("a.example.com", "example.com", "A", 60), "203.0.113.5"); err == nil || !retryable(err) {
+		t.Fatalf("429 = %v", err)
+	}
+	status = 403
+	err = u.Update(tctx, mkrec("a.example.com", "example.com", "A", 60), "203.0.113.5")
+	if err == nil || retryable(err) || strings.Contains(err.Error(), "TOKEN") {
+		t.Fatalf("403 = %v", err)
+	}
+
+	for name, bad := range map[string]string{"no token": m.srv.URL + "/dns/v1/dyndns", "not a url": "TOKEN", "empty": ""} {
+		if _, err := New("ionos-ddns", creds(bad)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestIonosDDNSOnlyCallsIonos(t *testing.T) {
+	for _, ok := range []string{"https://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=abc", "https://api.hosting.ionos.com/dns/v1/dyndns?q=abc"} {
+		if _, err := New("ionos-ddns", json.RawMessage(`{"updateUrl":"`+ok+`"}`)); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"https://evil.example.com/dns/v1/dyndns?q=abc",
+		"https://api.hosting.ionos.com.evil.example/dns/v1/dyndns?q=abc",
+		"https://notapi.hosting.ionos.com/dns/v1/dyndns?q=abc",
+		"http://ipv4.api.hosting.ionos.com/dns/v1/dyndns?q=abc",
+		"https://127.0.0.1/dns/v1/dyndns?q=abc",
+	} {
+		if _, err := New("ionos-ddns", json.RawMessage(`{"updateUrl":"`+bad+`"}`)); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
 	}
 }

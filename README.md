@@ -24,7 +24,7 @@
 - **Hosts** are domain names whose address KronDNS keeps current. The address comes from the server itself (several
   independent echo services and STUN, trusted only when they agree) or from a device that reports it: a webhook with a
   token, or the dyndns2 protocol that routers speak. Records are only written when the address really changed.
-- **Providers:** Cloudflare, DigitalOcean, Gandi, deSEC, Porkbun, IONOS, Namecheap, Strato, DuckDNS, any dyndns2 service
+- **Providers:** Cloudflare, DigitalOcean, Gandi, deSEC, Porkbun, IONOS (DNS API or its Dynamic DNS update address), Namecheap, Strato, DuckDNS, any dyndns2 service
   (No-IP, Dynu, DynDNS, FreeDNS, Hurricane Electric…) and a custom URL for anything else. A new provider is one file
   in `internal/provider`.
 - **People:** several accounts with roles, invites by link or email, two-factor sign-in (authenticator app with
