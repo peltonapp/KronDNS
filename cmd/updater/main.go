@@ -41,7 +41,7 @@ func main() {
 	sock := getenv("DOCKER_SOCK", "/var/run/docker.sock")
 	u := &updater{
 		secret:     os.Getenv("UPDATER_SECRET"),
-		image:      getenv("UPDATER_IMAGE", "ghcr.io/trc-loop/krondns"),
+		image:      getenv("UPDATER_IMAGE", "ghcr.io/peltonapp/krondns"),
 		service:    getenv("UPDATER_SERVICE", "krondns"),
 		composeDir: getenv("UPDATER_COMPOSE_DIR", "/opt/krondns"),
 		docker: &http.Client{Transport: &http.Transport{

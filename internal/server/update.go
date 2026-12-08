@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/store/db"
-	"github.com/TRC-Loop/krondns/internal/updates"
-	"github.com/TRC-Loop/krondns/internal/version"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/updates"
+	"github.com/peltonapp/krondns/internal/version"
 )
 
 // UpdaterConfig reaches the updater sidecar. Both fields must be set for in-app updates.

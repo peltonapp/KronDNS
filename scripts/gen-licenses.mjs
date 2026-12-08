@@ -94,7 +94,7 @@ for (const n of SHIPPED) walk(n, web);
 packages.sort((a, b) => a.name.localeCompare(b.name));
 const out = {
 	generatedAt: new Date().toISOString(),
-	app: { name: 'KronDNS', url: 'https://krondns.net', repo: 'https://github.com/TRC-Loop/KronDNS', license: 'AGPL-3.0-or-later' },
+	app: { name: 'KronDNS', url: 'https://krondns.net', repo: 'https://github.com/peltonapp/KronDNS', license: 'AGPL-3.0-or-later' },
 	packages,
 	// Code and designs used with permission or from public galleries; their licences are not machine-readable.
 	credits: [

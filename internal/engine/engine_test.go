@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/provider"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/provider"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 type fakeProvider struct {

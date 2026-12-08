@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/backup"
 )
 
 var backupCommands = []command{

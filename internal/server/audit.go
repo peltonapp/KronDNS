@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // audit records who did what. It never fails the request it belongs to: if the entry cannot

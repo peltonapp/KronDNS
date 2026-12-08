@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/provider"
-	"github.com/TRC-Loop/krondns/internal/server"
+	"github.com/peltonapp/krondns/internal/provider"
+	"github.com/peltonapp/krondns/internal/server"
 )
 
 type credRow struct {

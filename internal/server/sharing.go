@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 type memberJSON struct {

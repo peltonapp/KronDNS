@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/mail"
-	"github.com/TRC-Loop/krondns/internal/notify"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/mail"
+	"github.com/peltonapp/krondns/internal/notify"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // smtpMailer sends through the instance's SMTP settings.

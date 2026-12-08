@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // shareEnv has an owner (the admin) with one host, and three more accounts: bob views it,

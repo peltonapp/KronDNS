@@ -3,8 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"github.com/TRC-Loop/krondns/internal/provider"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/provider"
+	"github.com/peltonapp/krondns/internal/store/db"
 	"net/http"
 	"sort"
 	"strings"

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 func TestParseSearch(t *testing.T) {

@@ -93,7 +93,7 @@ users ─┬─< sessions
 
 ## Install and update
 
-- **Install:** `install.sh` (served from your own host, also attached to each release) checks for Docker and the compose plugin, downloads `docker-compose.yml` from the release and verifies it against `SHA256SUMS`, generates `.env` secrets once (never overwritten), then pulls and starts the stack. Docker Compose and plain `docker run` use the same images (`ghcr.io/trc-loop/krondns`).
+- **Install:** `install.sh` (served from your own host, also attached to each release) checks for Docker and the compose plugin, downloads `docker-compose.yml` from the release and verifies it against `SHA256SUMS`, generates `.env` secrets once (never overwritten), then pulls and starts the stack. Docker Compose and plain `docker run` use the same images (`ghcr.io/peltonapp/krondns`).
 - **In-app update (admin only):** the app container never touches the Docker socket. The `updater` sidecar (`cmd/updater`) holds it and exposes one authenticated call, `POST /update {"tag": "vX.Y.Z"}`, reachable only on the compose network. It pulls only the configured image, streams per-layer pull progress as NDJSON (`pull` → `recreate` → `done`/`error`), writes `KRONDNS_TAG` to `.env`, and runs `docker compose up -d --no-deps krondns`. The app relays those events to the settings page over SSE; once `/healthz` answers again on the new version, the page reloads.
 - **Not covered yet:** the app-side endpoint and settings UI (need auth and roles first), image signature verification in the updater (images are cosign-signed in CI, but the updater trusts GHCR over TLS for now), and updating the updater itself.
 - Remove the `updater` service from the compose file to disable in-app updates entirely.

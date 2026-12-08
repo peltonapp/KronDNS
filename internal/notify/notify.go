@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // ErrNotConfigured means a channel cannot deliver because the instance has not set it up.

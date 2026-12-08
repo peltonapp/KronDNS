@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 func TestOpenWorksWithSpacesAndSpecialCharsInPath(t *testing.T) {

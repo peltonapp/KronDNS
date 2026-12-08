@@ -4,7 +4,7 @@
 #   curl -fsSL https://<your-host>/install.sh | sudo bash -s -- --dir /srv/krondns --port 8080
 set -euo pipefail
 
-REPO="${KRONDNS_REPO:-TRC-Loop/KronDNS}"
+REPO="${KRONDNS_REPO:-peltonapp/KronDNS}"
 DIR="/opt/krondns"
 PORT="8080"
 VERSION="latest"

@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 const avatarTTL = 24 * time.Hour

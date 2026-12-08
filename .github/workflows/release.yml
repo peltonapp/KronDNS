@@ -44,8 +44,8 @@ jobs:
           push: true
           build-args: VERSION=${{ steps.ver.outputs.version }}
           tags: |
-            ghcr.io/trc-loop/krondns:${{ github.ref_name }}
-            ${{ !contains(github.ref_name, '-') && 'ghcr.io/trc-loop/krondns:latest' || '' }}
+            ghcr.io/peltonapp/krondns:${{ github.ref_name }}
+            ${{ !contains(github.ref_name, '-') && 'ghcr.io/peltonapp/krondns:latest' || '' }}
 
       - name: Build and push updater image
         id: updater
@@ -56,13 +56,13 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/trc-loop/krondns-updater:${{ github.ref_name }}
-            ${{ !contains(github.ref_name, '-') && 'ghcr.io/trc-loop/krondns-updater:latest' || '' }}
+            ghcr.io/peltonapp/krondns-updater:${{ github.ref_name }}
+            ${{ !contains(github.ref_name, '-') && 'ghcr.io/peltonapp/krondns-updater:latest' || '' }}
 
       - name: Sign images
         run: |
-          cosign sign --yes ghcr.io/trc-loop/krondns@${{ steps.app.outputs.digest }}
-          cosign sign --yes ghcr.io/trc-loop/krondns-updater@${{ steps.updater.outputs.digest }}
+          cosign sign --yes ghcr.io/peltonapp/krondns@${{ steps.app.outputs.digest }}
+          cosign sign --yes ghcr.io/peltonapp/krondns-updater@${{ steps.updater.outputs.digest }}
 
       - name: Checksums
         run: sha256sum docker-compose.yml install.sh > SHA256SUMS

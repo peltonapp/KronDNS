@@ -13,8 +13,8 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // relyingParty builds the WebAuthn relying party from the instance's public URL. A passkey

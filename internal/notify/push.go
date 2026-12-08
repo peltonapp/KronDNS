@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/netsafe"
+	"github.com/peltonapp/krondns/internal/netsafe"
 )
 
 // Sender delivers one message through a configured channel (a person's ntfy topic, their

@@ -24,7 +24,7 @@
 		<dl>
 			<dt>Version</dt><dd class="mono">{version || '…'}</dd>
 			<dt>Website</dt><dd><a href="https://krondns.net" target="_blank" rel="noopener noreferrer">krondns.net</a></dd>
-			<dt>Source code</dt><dd><a href="https://github.com/TRC-Loop/KronDNS" target="_blank" rel="noopener noreferrer">github.com/TRC-Loop/KronDNS</a></dd>
+			<dt>Source code</dt><dd><a href="https://github.com/peltonapp/KronDNS" target="_blank" rel="noopener noreferrer">github.com/peltonapp/KronDNS</a></dd>
 			<dt>License</dt><dd>AGPL-3.0-or-later</dd>
 		</dl>
 		<div class="row">

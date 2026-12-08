@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 type dayCount struct {

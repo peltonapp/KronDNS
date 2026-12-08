@@ -6,8 +6,8 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/TRC-Loop/krondns/internal/ipdetect"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/ipdetect"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 func (v *dnsEnv) hostFor(t *testing.T, domain, mode string, c *http.Cookie) int64 {

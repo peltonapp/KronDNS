@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/server"
+	"github.com/peltonapp/krondns/internal/server"
 )
 
 type hostRec struct {

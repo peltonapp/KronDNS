@@ -2,11 +2,11 @@ package server
 
 import (
 	"encoding/json"
-	"github.com/TRC-Loop/krondns/internal/scheduler"
+	"github.com/peltonapp/krondns/internal/scheduler"
 	"net/http"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 func (s *Server) requireAdmin(h func(http.ResponseWriter, *http.Request, db.User)) http.HandlerFunc {

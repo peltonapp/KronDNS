@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/server"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/server"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // page is the envelope every list endpoint answers with.

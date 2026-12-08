@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/auth"
 )
 
 // enrol turns two-factor sign-in on for the admin and returns the secret and recovery codes.

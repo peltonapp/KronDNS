@@ -2,7 +2,7 @@ name: krondns
 
 services:
   krondns:
-    image: ghcr.io/trc-loop/krondns:${KRONDNS_TAG:-latest}
+    image: ghcr.io/peltonapp/krondns:${KRONDNS_TAG:-latest}
     restart: unless-stopped
     ports:
       - "${KRONDNS_PORT:-8080}:8080"
@@ -18,7 +18,7 @@ services:
   # Holds the Docker socket so the app container does not have to.
   # Remove this service to disable in-app updates.
   updater:
-    image: ghcr.io/trc-loop/krondns-updater:${KRONDNS_TAG:-latest}
+    image: ghcr.io/peltonapp/krondns-updater:${KRONDNS_TAG:-latest}
     restart: unless-stopped
     environment:
       UPDATER_SECRET: ${UPDATER_SECRET:?set UPDATER_SECRET in .env}

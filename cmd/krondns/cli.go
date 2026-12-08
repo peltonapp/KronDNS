@@ -9,15 +9,15 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/cli"
-	"github.com/TRC-Loop/krondns/internal/config"
-	"github.com/TRC-Loop/krondns/internal/engine"
-	"github.com/TRC-Loop/krondns/internal/provider"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/server"
-	"github.com/TRC-Loop/krondns/internal/store"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/cli"
+	"github.com/peltonapp/krondns/internal/config"
+	"github.com/peltonapp/krondns/internal/engine"
+	"github.com/peltonapp/krondns/internal/provider"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/server"
+	"github.com/peltonapp/krondns/internal/store"
 )
 
 // runCLI runs "krondns users|hosts|credentials|backup ..." against the same database

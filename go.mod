@@ -1,4 +1,4 @@
-module github.com/TRC-Loop/krondns
+module github.com/peltonapp/krondns
 
 go 1.26.0
 

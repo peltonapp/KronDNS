@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // After the password is right, an account with two-factor sign-in gets a short-lived

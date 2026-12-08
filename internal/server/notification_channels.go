@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/TRC-Loop/krondns/internal/notify"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/notify"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 const maxChannels = 5 // per user

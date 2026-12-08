@@ -15,11 +15,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/version"
+	"github.com/peltonapp/krondns/internal/version"
 )
 
 // DefaultAPI is the latest-release endpoint. GitHub leaves drafts and pre-releases out of it.
-const DefaultAPI = "https://api.github.com/repos/TRC-Loop/KronDNS/releases/latest"
+const DefaultAPI = "https://api.github.com/repos/peltonapp/KronDNS/releases/latest"
 
 const maxNotes = 4000 // characters of release notes kept
 

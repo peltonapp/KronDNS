@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/netsafe"
+	"github.com/peltonapp/krondns/internal/netsafe"
 )
 
 // AllowPrivateTargets lets the providers whose address the person types (a dyndns2 server, a

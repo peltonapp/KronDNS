@@ -26,7 +26,7 @@ func serve(t *testing.T, status int, body string) (*Checker, *atomic.Int32) {
 }
 
 func TestCheckParsesRelease(t *testing.T) {
-	c, _ := serve(t, 200, `{"tag_name":"v1.2.3","html_url":"https://github.com/TRC-Loop/KronDNS/releases/tag/v1.2.3","body":"Fixes things","published_at":"2026-11-01T10:00:00Z"}`)
+	c, _ := serve(t, 200, `{"tag_name":"v1.2.3","html_url":"https://github.com/peltonapp/KronDNS/releases/tag/v1.2.3","body":"Fixes things","published_at":"2026-11-01T10:00:00Z"}`)
 	st, err := c.Check(context.Background())
 	if err != nil || st.Latest == nil {
 		t.Fatalf("Check: %v %+v", err, st)

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request, u db.User) {

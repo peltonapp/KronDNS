@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/ipdetect"
-	"github.com/TRC-Loop/krondns/internal/scheduler"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/ipdetect"
+	"github.com/peltonapp/krondns/internal/scheduler"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // detectThrottle keeps repeated trigger calls from hammering the public echo

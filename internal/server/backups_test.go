@@ -16,11 +16,11 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/engine"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/engine"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store"
 )
 
 type bkEnv struct {

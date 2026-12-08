@@ -13,12 +13,12 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/engine"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store"
-	"github.com/TRC-Loop/krondns/internal/updates"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/engine"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store"
+	"github.com/peltonapp/krondns/internal/updates"
 )
 
 type updEnv struct {
@@ -34,7 +34,7 @@ type updEnv struct {
 func newUpdEnv(t *testing.T, current, latest string, withUpdater bool, stream string, mod ...func(*Deps)) *updEnv {
 	t.Helper()
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"tag_name":"` + latest + `","html_url":"https://github.com/TRC-Loop/KronDNS/releases/tag/` + latest + `","body":"notes"}`))
+		w.Write([]byte(`{"tag_name":"` + latest + `","html_url":"https://github.com/peltonapp/KronDNS/releases/tag/` + latest + `","body":"notes"}`))
 	}))
 	t.Cleanup(gh.Close)
 

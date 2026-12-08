@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 const stateFormat = "2006-01-02T15:04:05.000Z"

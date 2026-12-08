@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 const maxUpload = 1 << 30 // an uploaded backup may be at most 1 GiB

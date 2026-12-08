@@ -44,7 +44,7 @@ want to keep current.
 ### Option 1: the installer
 
 ```sh
-curl -fsSL https://github.com/TRC-Loop/KronDNS/releases/latest/download/install.sh | sudo bash
+curl -fsSL https://github.com/peltonapp/KronDNS/releases/latest/download/install.sh | sudo bash
 ```
 
 It downloads `docker-compose.yml` and checks its checksum, writes a `.env` with fresh secrets to `/opt/krondns`,
@@ -54,7 +54,7 @@ starts KronDNS and prints the one-time setup code. Choose another folder or port
 ### Option 2: Docker, built from source
 
 ```sh
-git clone https://github.com/TRC-Loop/KronDNS.git && cd KronDNS
+git clone https://github.com/peltonapp/KronDNS.git && cd KronDNS
 echo "KRONDNS_SECRET_KEY=$(openssl rand -base64 32)" > krondns.env   # keep this file, see below
 docker build -t krondns .
 docker run -d --name krondns --restart unless-stopped \
@@ -252,12 +252,6 @@ cd web && npm run check && npm test
 
 Go 1.26, SvelteKit with Svelte 5. See [docs/architecture.md](docs/architecture.md) for how it fits together,
 [RELEASING.md](RELEASING.md) for cutting a release and [CHANGELOG.md](CHANGELOG.md).
-
-## Status
-
-Development builds report `0.0.0-indev`; the first release will be `1.0.0`. Not yet verified on real systems: the
-Docker image and updater sidecar, and every provider except Cloudflare's request shapes (written from the providers'
-documentation, tested against mocks).
 
 ## License
 

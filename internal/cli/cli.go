@@ -12,9 +12,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/server"
-	"github.com/TRC-Loop/krondns/internal/store"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/server"
+	"github.com/peltonapp/krondns/internal/store"
 )
 
 // Runtime is what the commands work on, opened once per invocation.

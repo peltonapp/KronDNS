@@ -13,14 +13,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/backup"
-	"github.com/TRC-Loop/krondns/internal/engine"
-	"github.com/TRC-Loop/krondns/internal/ipdetect"
-	"github.com/TRC-Loop/krondns/internal/provider"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store/db"
-	"github.com/TRC-Loop/krondns/internal/updates"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/backup"
+	"github.com/peltonapp/krondns/internal/engine"
+	"github.com/peltonapp/krondns/internal/ipdetect"
+	"github.com/peltonapp/krondns/internal/provider"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/updates"
 )
 
 type Deps struct {

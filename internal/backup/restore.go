@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/TRC-Loop/krondns/internal/store"
+	"github.com/peltonapp/krondns/internal/store"
 	"io"
 	"log/slog"
 	"os"

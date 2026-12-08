@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/auth"
-	"github.com/TRC-Loop/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/auth"
+	"github.com/peltonapp/krondns/internal/secrets"
 )
 
 type auditPage struct {

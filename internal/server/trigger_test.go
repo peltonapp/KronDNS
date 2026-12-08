@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
-	"github.com/TRC-Loop/krondns/internal/ipdetect"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/ipdetect"
+	"github.com/peltonapp/krondns/internal/store/db"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"

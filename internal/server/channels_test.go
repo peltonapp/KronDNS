@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 func (v *dnsEnv) addChannel(t *testing.T, c *http.Cookie, cfg map[string]string) channelJSON {

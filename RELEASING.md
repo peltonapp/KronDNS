@@ -8,7 +8,7 @@ release is `1.0.0`.
 2. Commit, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag must be
    `vMAJOR.MINOR.PATCH`, optionally with a pre-release part such as `v1.1.0-rc.1`;
    the release workflow refuses anything else.
-3. The workflow builds `ghcr.io/trc-loop/krondns:vX.Y.Z` and `krondns-updater:vX.Y.Z` for
+3. The workflow builds `ghcr.io/peltonapp/krondns:vX.Y.Z` and `krondns-updater:vX.Y.Z` for
    amd64 and arm64, signs them with cosign, and publishes a GitHub release with
    `docker-compose.yml`, `install.sh` and `SHA256SUMS`. Pre-releases are marked as such
    and do not move the `latest` tag.

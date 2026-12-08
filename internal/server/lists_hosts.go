@@ -2,7 +2,7 @@ package server
 
 import (
 	"database/sql"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 	"net/http"
 	"strconv"
 	"strings"

@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
-	"github.com/TRC-Loop/krondns/internal/secrets"
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/secrets"
+	"github.com/peltonapp/krondns/internal/store/db"
 	"net/http"
 	"testing"
 )

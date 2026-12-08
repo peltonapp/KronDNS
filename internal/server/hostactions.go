@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/TRC-Loop/krondns/internal/store/db"
+	"github.com/peltonapp/krondns/internal/store/db"
 )
 
 // userHosts returns the hosts the signed-in user may update (their own and those shared
