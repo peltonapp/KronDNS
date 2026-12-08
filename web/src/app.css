@@ -1,0 +1,135 @@
+:root {
+	--hue: 220;
+	--primary: hsl(var(--hue) 85% 55%);
+	--primary-lip: hsl(228 70% 33%);
+	--bg: hsl(var(--hue) 25% 96%);
+	--card: hsl(var(--hue) 25% 92%);
+	--secondary: hsl(var(--hue) 22% 88%);
+	--text: hsl(var(--hue) 30% 8%);
+	--muted: hsl(var(--hue) 12% 38%);
+	--border: hsl(var(--hue) 20% 80%);
+	--lip: hsl(var(--hue) 18% 70%);
+	--shadow: 0 0% 0%;
+	--danger: hsl(355 80% 55%);
+	--danger-lip: hsl(355 65% 32%);
+	--font-ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	color-scheme: light dark;
+
+	/* Status colours: text on the page, badge faces, and a solid fill for bars and ticks. */
+	--ok-text: hsl(150 60% 32%);
+	--warn-text: hsl(35 85% 38%);
+	--bad-text: hsl(355 70% 48%);
+	--ok-bg: hsl(150 55% 88%);
+	--ok-fg: hsl(150 60% 22%);
+	--ok-bd: hsl(150 40% 70%);
+	--warn-bg: hsl(40 90% 86%);
+	--warn-fg: hsl(35 80% 25%);
+	--warn-bd: hsl(40 60% 68%);
+	--bad-bg: hsl(355 80% 90%);
+	--bad-fg: hsl(355 65% 30%);
+	--bad-bd: hsl(355 55% 72%);
+	--ok-solid: hsl(150 60% 38%);
+}
+
+/* Dark palette. It applies when the device prefers dark (unless the user forced light)
+   and when the user forced dark. The two blocks must stay identical. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--bg: hsl(var(--hue) 25% 8%);
+		--card: hsl(var(--hue) 25% 12%);
+		--secondary: hsl(var(--hue) 22% 16%);
+		--text: hsl(var(--hue) 20% 94%);
+		--muted: hsl(var(--hue) 12% 70%);
+		--border: hsl(var(--hue) 20% 22%);
+		--lip: hsl(var(--hue) 25% 6%);
+		--shadow: 0 0% 0%;
+		--ok-text: hsl(150 55% 62%);
+		--warn-text: hsl(40 90% 62%);
+		--bad-text: hsl(355 80% 70%);
+		--ok-bg: hsl(150 35% 16%);
+		--ok-fg: hsl(150 50% 75%);
+		--ok-bd: hsl(150 30% 28%);
+		--warn-bg: hsl(40 40% 16%);
+		--warn-fg: hsl(40 70% 72%);
+		--warn-bd: hsl(40 35% 28%);
+		--bad-bg: hsl(355 40% 17%);
+		--bad-fg: hsl(355 70% 78%);
+		--bad-bd: hsl(355 35% 30%);
+		--ok-solid: hsl(150 50% 44%);
+	}
+}
+:root[data-theme='dark'] {
+	--bg: hsl(var(--hue) 25% 8%);
+	--card: hsl(var(--hue) 25% 12%);
+	--secondary: hsl(var(--hue) 22% 16%);
+	--text: hsl(var(--hue) 20% 94%);
+	--muted: hsl(var(--hue) 12% 70%);
+	--border: hsl(var(--hue) 20% 22%);
+	--lip: hsl(var(--hue) 25% 6%);
+	--shadow: 0 0% 0%;
+	--ok-text: hsl(150 55% 62%);
+	--warn-text: hsl(40 90% 62%);
+	--bad-text: hsl(355 80% 70%);
+	--ok-bg: hsl(150 35% 16%);
+	--ok-fg: hsl(150 50% 75%);
+	--ok-bd: hsl(150 30% 28%);
+	--warn-bg: hsl(40 40% 16%);
+	--warn-fg: hsl(40 70% 72%);
+	--warn-bd: hsl(40 35% 28%);
+	--bad-bg: hsl(355 40% 17%);
+	--bad-fg: hsl(355 70% 78%);
+	--bad-bd: hsl(355 35% 30%);
+	--ok-solid: hsl(150 50% 44%);
+}
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-ui);
+	line-height: 1.5;
+}
+
+code,
+.mono {
+	font-family: var(--font-mono);
+}
+
+/* Inputs read as recessed, the opposite of the raised buttons. */
+.input {
+	width: 100%;
+	padding: 0.65rem 0.85rem;
+	border: 1px solid var(--border);
+	border-radius: 0.65rem;
+	background: var(--bg);
+	color: var(--text);
+	font: 500 0.95rem var(--font-ui);
+	box-shadow: inset 0 2px 0 hsl(0 0% 0% / 0.08);
+}
+.input:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 1px;
+}
+textarea.input {
+	font-family: var(--font-mono);
+	font-size: 0.85rem;
+}
+
+/* Multi-line fields keep their size; the layout should not jump around. */
+textarea {
+	resize: none;
+}
