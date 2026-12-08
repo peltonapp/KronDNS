@@ -32,7 +32,7 @@
 
 {#if total > PAGE_SIZES[0]}
 	<nav class="pager" aria-label="Pagination">
-		<span class="count" aria-live="polite">{from}–{to} of {total} {noun}</span>
+		<span class="count" aria-live="polite">{from}-{to} of {total} {noun}</span>
 		<div class="ctl">
 			<button type="button" class="step" disabled={page <= 1} onclick={() => (pg.page = page - 1)} aria-label="Previous page"><IconLeft size={16} /></button>
 			{#each shown as n}

@@ -34,7 +34,7 @@
 	const SORTS = [
 		{ value: 'newest', label: 'Newest first' },
 		{ value: 'oldest', label: 'Oldest first' },
-		{ value: 'label', label: 'Label (A–Z)' },
+		{ value: 'label', label: 'Label (A-Z)' },
 		{ value: 'used', label: 'Recently used' }
 	];
 	const HINTS = [{ key: 'status', values: ['active', 'revoked'], text: 'Live tokens, or revoked ones' }];

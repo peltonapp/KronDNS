@@ -94,5 +94,5 @@ func confirm(env Env, a *args, question string) error {
 	if a.yes() {
 		return nil
 	}
-	return usage("%s — add --yes to confirm", strings.TrimSuffix(question, "?"))
+	return usage("%s: add --yes to confirm", strings.TrimSuffix(question, "?"))
 }

@@ -32,8 +32,8 @@
 	let autoOpened = false; // the dashboard checklist links here with ?add
 
 	const SORTS = [
-		{ value: 'name', label: 'Name (A–Z)' },
-		{ value: 'name-desc', label: 'Name (Z–A)' },
+		{ value: 'name', label: 'Name (A-Z)' },
+		{ value: 'name-desc', label: 'Name (Z-A)' },
 		{ value: 'provider', label: 'Provider' },
 		{ value: 'newest', label: 'Newest first' }
 	];

@@ -48,8 +48,8 @@
 	});
 
 	const SORTS = [
-		{ value: 'name', label: 'Name (A–Z)' },
-		{ value: 'name-desc', label: 'Name (Z–A)' },
+		{ value: 'name', label: 'Name (A-Z)' },
+		{ value: 'name-desc', label: 'Name (Z-A)' },
 		{ value: 'problems', label: 'Problems first' },
 		{ value: 'updated', label: 'Recently updated' },
 		{ value: 'mode', label: 'Auto-detect first' }

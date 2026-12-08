@@ -11,7 +11,7 @@ import (
 // Every list endpoint takes the same query string:
 //
 //	page   1-based page number (a page past the end gives the last page)
-//	size   rows per page, 1–100 (default 10)
+//	size   rows per page, 1 to 100 (default 10)
 //	sort   one of the endpoint's sort keys
 //	q      free words plus key:value filters, e.g. `home mode:push status:error`
 //	ids    "1" returns only the ids of every matching row (for "select all")

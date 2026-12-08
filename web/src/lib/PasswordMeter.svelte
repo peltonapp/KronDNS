@@ -64,7 +64,7 @@
 	</div>
 	<p class="crack" aria-live="polite">
 		Time to crack:
-		{#if seconds !== null}<strong class={level}>{formatCrackTime(seconds)}</strong>{:else}<strong class="dim">—</strong>{/if}
+		{#if seconds !== null}<strong class={level}>{formatCrackTime(seconds)}</strong>{:else}<strong class="dim">-</strong>{/if}
 	</p>
 	<ul>
 		{#each CHECKS as c}

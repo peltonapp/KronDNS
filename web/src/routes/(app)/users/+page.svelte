@@ -42,8 +42,8 @@
 	}
 
 	const SORTS = [
-		{ value: 'name', label: 'Name (A–Z)' },
-		{ value: 'name-desc', label: 'Name (Z–A)' },
+		{ value: 'name', label: 'Name (A-Z)' },
+		{ value: 'name-desc', label: 'Name (Z-A)' },
 		{ value: 'role', label: 'Admins first' },
 		{ value: 'newest', label: 'Newest first' },
 		{ value: 'oldest', label: 'Oldest first' }
