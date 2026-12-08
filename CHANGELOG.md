@@ -6,15 +6,12 @@ All notable changes to KronDNS are listed here. The format follows
 
 ## [Unreleased]
 
-Everything so far is development (`0.0.0-indev`). The first release will be `1.0.0`.
-
-Built so far: first-run wizard, multi-user accounts and invites, hosts and credentials (Cloudflare), update by
-webhook, dyndns2 and push, IP detection with quorum, one-click updates, daily backups with restore, themes,
-pagination and bulk actions.
-
 ### Added
+- First-run wizard, accounts with roles and invites, hosts and credentials, updates by webhook, dyndns2 and the
+  trigger endpoint, IP detection with a quorum, in-app updates, daily backups with restore, light and dark themes,
+  server-side paging and bulk actions.
 - Provider: IONOS Dynamic DNS, using the update address (updateUrl) that IONOS gives when Dynamic DNS is switched on for a domain, as described in IONOS's help page. It sets every domain switched on there to the address, so it suits a router-style setup; the IONOS credential below edits single records.
-- Provider: IONOS (DNS API for domains at IONOS, with an API key from the IONOS developer portal). Written from the API documentation and a community client; not yet run against a live IONOS account.
+- Provider: IONOS (DNS API for domains at IONOS, with an API key from the IONOS developer portal).
 - Sign-in protection: failures are counted per address, per address and account, and per account across every address. An account that is being guessed at is checked at a growing pace (never locked, so nobody can lock the owner out), repeated failures show up in the audit log as a block, and the failure counters no longer grow without bound.
 - Optional sign-in check (Settings → Instance): a proof-of-work puzzle solved in the browser, with no third party, asked on every sign-in or only after failed attempts. Off by default. Puzzles are single-use, expire after ten minutes and get larger while an address or account is being hammered.
 - Settings → Instance shows how this page reached KronDNS and whether the reverse proxy's forwarded address is being trusted.
